@@ -109,7 +109,7 @@ function fileUI(p,k,keys,label,options){
       announce(notice);
     };
     button(form,'Validate columns',()=>validate(),'solid');
-    if(isCalls&&hasRequiredMapping(detection.fields,['time','sub'])){
+    if(isCalls&&!detection.requiresReview&&hasRequiredMapping(detection.fields,['time','sub'])){
       const revision=caseRevision;
       await ready;
       if(dead||mine!==generation||!current.isConnected||revision!==caseRevision||

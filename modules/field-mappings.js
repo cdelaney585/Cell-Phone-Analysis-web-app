@@ -15,8 +15,8 @@ export const mappingFields = {
   },
   calls:{...common,
     time:['Call start timestamp',['EventTime','StartTime','DateTime','Timestamp','UTC']],
-    sub:['Subscriber',['SubscriberID','Subscriber','Phone']],
-    dest:['Destination',['Destination','CalledNumber','DialedNumber']],
+    sub:['Subscriber',['SubscriberPhone','SubscriberID','Subscriber','Phone']],
+    dest:['Destination',['DestinationPhone','Destination','CalledNumber']],
     ...Object.fromEntries(optionalCallFields.map(([key,,label])=>[key,[label,({
       duration_field:['DurationSeconds','DurationSec','CallDurationSeconds'],end_time_field:['EndTime','EventEndTime'],
       location_x_field:['EstimatedX','EstimatedLongitude','LocationX'],location_y_field:['EstimatedY','EstimatedLatitude','LocationY'],
@@ -26,25 +26,28 @@ export const mappingFields = {
   }
 };
 const base = Object.fromEntries(Object.entries(mappingFields).map(([kind,defs])=>[kind,Object.fromEntries(Object.entries(defs).map(([key,[,aliases]])=>[key,aliases]))]));
-// Editable starter aliases only. No claim that any carrier uses a single official export format.
-const starter = (id,name,sites,calls)=>({id,name,maps:Object.fromEntries(Object.entries({sites,calls}).map(([kind,overrides])=>[kind,Object.fromEntries(Object.entries(base[kind]).map(([key,aliases])=>[key,[...(overrides[key]||[]),...aliases]]))]))});
+// Historical CAST starter profiles are opt-in. They expect staged keys, not raw
+// carrier identifiers: the app cannot validate a carrier's join from headers alone.
+const stagedSites={id:['antenna_key'],site:[],sector:[],network:[],x:['longitude'],y:['latitude'],az:['azimuth_deg'],bw:['beamwidth_deg'],rad:['radius']};
+const stagedCalls={id:['first_antenna_key','antenna_key'],site:[],sector:[],network:[],sub:['subscriber_phone'],dest:['destination_phone'],time:['start_time'],duration_field:['duration_seconds'],end_time_field:['end_time'],extra_UNIQUE_ID:['last_antenna_key']};
+const starter=(id,name,sites={},calls={})=>({id,name,maps:{sites:{...stagedSites,...sites},calls:{...Object.fromEntries(Object.entries(base.calls).map(([key])=>[key,[]])),...stagedCalls,...calls}}});
 const builtins = [
   {id:'generic',name:'Generic CSV',maps:base},
-  starter('att','AT&T (starter)',{
-    id:['ECGI'],site:['eNodeB ID'],sector:['Sector Number'],az:['Antenna Azimuth']
-  },{
-    id:['First ECGI','Start ECGI'],site:['First eNodeB ID'],sector:['First Sector Number'],time:['Call Start Date Time'],sub:['Target Number'],dest:['Other Party Number'],extra_CELL_ID:['First Cell ID'],extra_LAC_ID:['First LAC']
+  starter('normalized','Normalized antenna keys'),
+  starter('att','AT&T — legacy CAST / SCAMP (2019)',{
+    az:['azimuth_deg','Sector_Orientation'],bw:['beamwidth_deg','Horizontal_Beamwidth']
+  },{extra_UNIQUE_ID:[]}),
+  starter('verizon','Verizon — legacy CDR with cell sites (2019)',{}, {
+    sub:['subscriber_phone','Mobile Directory Number'],duration_field:['duration_seconds','Seizure Duration']
   }),
-  starter('tmobile','T-Mobile (starter)',{
-    id:['Global Cell ID'],site:['Site Number'],sector:['Sector Number'],az:['Antenna Bearing']
-  },{
-    id:['Start Global Cell ID'],site:['Start Site Number'],sector:['Start Sector Number'],time:['Event Start UTC'],sub:['Target MSISDN'],dest:['Other Party MSISDN'],extra_LAC_ID:['Start LAC'],extra_CELL_ID:['Start Cell ID']
+  starter('tmobile','T-Mobile — legacy Mediation (2019)',{
+    x:['longitude','Lon_decimal'],y:['latitude','Lat_decimal'],az:['azimuth_deg','Orientation'],bw:['beamwidth_deg','horiz_bw']
   }),
-  starter('verizon','Verizon (starter)',{
-    id:['Cell Sector ID'],site:['Cell Site Number'],sector:['Sector Number'],az:['Sector Bearing']
-  },{
-    id:['Start Cell Sector ID'],site:['Start Cell Site Number'],sector:['Start Sector Number'],time:['Origination Date Time'],sub:['Target MDN'],dest:['Dialed Digits'],extra_SWITCH_ID:['Start Switch ID']
-  })
+  starter('tmobile-lte','T-Mobile — LTE Mediation (2019)',{az:['azimuth_deg','Azimuth']}),
+  starter('sprint-legacy','Sprint — legacy voice (2019)',{az:['azimuth_deg','Azimuth']}, {
+    duration_field:['duration_seconds','DURATION (SEC)']
+  }),
+  starter('uscellular-legacy','U.S. Cellular — legacy voice (2019)',{az:['azimuth_deg','SECTOR AZIMUTH']},{extra_UNIQUE_ID:[]})
 ];
 const storageKey='cell-phone-analysis.field-mappings.v1';
 let memory;
@@ -100,14 +103,15 @@ export function detectMapping(kind,headers,state=loadMappings()){
   const preferred=profiles.find(p=>p.id===state.preferred[kind]);
   if(preferred){
     const fields=resolve(preferred.maps[kind],headers);
-    return {fields,message:`Preferred profile: ${preferred.name} · ${Object.keys(fields).length} columns matched. Review before validating.`};
+    const staged=builtinProfile(preferred.id)&&preferred.id!=='generic';
+    return {fields,requiresReview:!!staged,message:`Preferred profile: ${preferred.name} · ${Object.keys(fields).length} columns matched. ${staged?'Use staged sector keys and verify the export legend before validating.':'Review before validating.'}`};
   }
-  const scored=profiles.slice(1).map(profile=>{
+  const scored=profiles.slice(1).filter(profile=>!builtinProfile(profile.id)).map(profile=>{
     const fields=resolve(profile.maps[kind],headers);
     const distinctive=new Set(Object.entries(fields).filter(([key,value])=>genericMap[key]!==value&&!Object.values(genericMap).includes(value)).map(([,value])=>value));
     return {profile,fields,score:distinctive.size};
   }).filter(p=>p.score>0).sort((a,b)=>b.score-a.score);
-  if(scored[0]?.score>=(builtinProfile(scored[0]?.profile.id)?2:1)&&scored[0].score!==(scored[1]?.score??0)){
+  if(scored[0]?.score>=1&&scored[0].score!==(scored[1]?.score??0)){
     const {profile,fields}=scored[0];
     return {fields,message:`Suggested profile: ${profile.name} · ${Object.keys(fields).length} columns matched. Review before validating.`};
   }

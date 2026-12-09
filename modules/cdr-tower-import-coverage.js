@@ -31,7 +31,7 @@ for(const type of ['calciteSelectChange','calciteInputNumberInput','calciteInput
 waitForMappingControls([...mapFields,...host.querySelectorAll('calcite-select')]).then(()=>{
     if(mine!==generation||!host.isConnected)return;
     syncMissing();
-    if(!radiusUnit||!hasRequiredMapping(detected,['x','y','az','bw','rad']))return;
+    if(form.mappingDetection?.requiresReview||!radiusUnit||!hasRequiredMapping(detected,['x','y','az','bw','rad']))return;
     const keys=['id','site','sector','network','x','y','az'];
     if(edited||u.value!==radiusUnit||
        !mapFields.every((el,i)=>el.value===(detected[keys[i]]||''))||
