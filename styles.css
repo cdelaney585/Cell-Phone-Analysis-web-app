@@ -33,6 +33,7 @@ arcgis-map{width:100%;height:100%;display:block}
 
 .call-chart-heading{font-size:14px;margin:4px 0 0}
 .call-chart-note{margin:0;color:var(--calcite-color-text-2);font-size:12px}
+.enterprise-job{display:grid;gap:6px;padding-block:4px}
 .call-chart-plot{width:100%;min-width:0;overflow-x:auto}
 .call-chart-plot arcgis-chart{display:block;width:100%;height:330px}
 .call-chart-wide arcgis-chart{min-width:590px;height:340px}

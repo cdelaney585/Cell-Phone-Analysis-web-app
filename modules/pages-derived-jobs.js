@@ -20,7 +20,13 @@ export function install(id,{enterprise}) {
     const block=blocks[index];
     if(!block?.firstElementChild)throw Error(`Workflow section is unavailable for ${label}.`);
     const box=add(block.firstElementChild,'div','');
-    box.style.cssText='display:grid;gap:4px;padding-block:8px';
+    box.className='enterprise-job';
+    box.dataset.job=kind;
+    const host=block.firstElementChild;
+    const after=kind==='lines'?host.querySelector('[data-job=sites]')||host.firstElementChild:host.firstElementChild;
+    if(index<2)after.after(box);
+    else if(kind==='tracks')host.prepend(box);
+    else (host.querySelector('[data-job=tracks]')||host.firstElementChild).after(box);
     const button=add(box,'calcite-button',label);
     button.scale='s';button.width='full';button.appearance='outline';
     const status=add(box,'small',prerequisite);status.setAttribute('role','status');
