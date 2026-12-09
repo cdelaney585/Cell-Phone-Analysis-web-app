@@ -1,8 +1,8 @@
-import { buildCallOptions, callOptionParameters, parseCallTimestamp, readOptionalCallValues } from './call-options.js';
-import { displayTimeChange, displayTimeZone, formatDisplayTime } from './display-time.js';
+import { buildCallOptions, callOptionParameters, readOptionalCallValues } from './call-options.js';
+import { displayTimeChange, displayTimeZone, formatDisplayTime, inputDateTimeHint, parseInputDateTime } from './display-time.js';
 import { renderCallChart } from './cdr-charts.js';
 import { detectMapping, hasRequiredMapping, mappingFields, waitForMappingControls } from './field-mappings.js';
-import { markMissing, markMissingIds } from './missing-parameters.js';
+import { markMissing, markMissingIds, missingParameterWarning } from './missing-parameters.js';
 export async function install(id, config) {
 const mod=window.__prowork.module(id), view=window.__esriView, map=window.__esriMap; const [GraphicsLayer,Graphic,geometry,reactive]=await $arcgis.import(['@arcgis/core/layers/GraphicsLayer.js','@arcgis/core/Graphic.js','@arcgis/core/geometry/support/jsonUtils.js','@arcgis/core/core/reactiveUtils.js']);
 const state={files:{},sets:{},rows:[],dataRows:[],notes:[],dark:true,page:0,mode:'sector',span:[0,0]}; let callInput=null, callOptions=null, caseRevision=0; let scene, sceneMap, sceneLayers=[], off, dead=false;
@@ -23,7 +23,7 @@ function drop(parent,label,accept,multi,handler){const box=grid(parent);box.styl
 function csv(s){const out=[];let row=[],a='',q=false;const add=()=>{row.push(a);a=''};for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){a+='"';i++}else if(q||a==='')q=!q;else a+=c}else if(!q&&c===',')add();else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;add();if(row.some(x=>x.trim()))out.push(row);row=[]}else a+=c}if(q)throw Error('A quoted CSV field was not closed.');add();if(row.some(x=>x.trim()))out.push(row);if(out.length<2)throw Error('The CSV needs headers and at least one record.');const h=out.shift().map(x=>x.replace(/^\uFEFF/,'').trim());if(h.some(x=>!x)||new Set(h).size!==h.length)throw Error('CSV headers must be nonblank and unique.');return {h,rows:out.map((r,i)=>{if(r.length!==h.length)throw Error(`CSV row ${i+2} has the wrong number of columns.`);return Object.fromEntries(h.map((k,j)=>[k,r[j].trim()]))})}}
 
 const maps={};
-function normalize(kind, options){const src=state.files[kind], f=maps[kind];if(!src)return [];const used=new Set();return src.rows.map((a,i)=>{const get=k=>a[f[k]?.value]||'';const site=get('site'),sec=get('sector'),network=get('network'),cell=get('id')||((site&&sec)?[network,site,sec].filter(Boolean).join('|'):'');const r={cell,site:site?[network,site].filter(Boolean).join('|'):'',row:i+2};if(!cell)throw Error(`CSV row ${i+2}: choose a combined cell ID or both tower and sector columns.`);if(kind==='sites'){if(used.has(cell))throw Error(`CSV row ${i+2}: duplicate cell ID ${cell}.`);used.add(cell);const x=Number(get('x')),y=Number(get('y')),az=Number(get('az'));if(!get('x')||!get('y')||Math.abs(x)>180||Math.abs(y)>90||!Number.isFinite(x+y)||!get('az')||!Number.isFinite(az)||az<0||az>360)throw Error(`CSV row ${i+2}: supply valid longitude, latitude and a bearing of 0–360°.`);return {...r,x,y,az}}const ts=parseCallTimestamp(get('time'));if(!Number.isFinite(ts)||!get('sub'))throw Error(`CSV row ${i+2}: supply a subscriber and ISO timestamp with explicit UTC offset (e.g. 2026-01-15T12:00:00Z).`);return {...r,ts,sub:get('sub'),dest:get('dest'),extra:readOptionalCallValues(a,i+2,options||{})}})}
+function normalize(kind, options){const src=state.files[kind], f=maps[kind];if(!src)return [];const used=new Set();return src.rows.map((a,i)=>{const get=k=>a[f[k]?.value]||'';const site=get('site'),sec=get('sector'),network=get('network'),cell=get('id')||((site&&sec)?[network,site,sec].filter(Boolean).join('|'):'');const r={cell,site:site?[network,site].filter(Boolean).join('|'):'',row:i+2};if(!cell)throw Error(`CSV row ${i+2}: choose a combined cell ID or both tower and sector columns.`);if(kind==='sites'){if(used.has(cell))throw Error(`CSV row ${i+2}: duplicate cell ID ${cell}.`);used.add(cell);const x=Number(get('x')),y=Number(get('y')),az=Number(get('az'));if(!get('x')||!get('y')||Math.abs(x)>180||Math.abs(y)>90||!Number.isFinite(x+y)||!get('az')||!Number.isFinite(az)||az<0||az>360)throw Error(`CSV row ${i+2}: supply valid longitude, latitude and a bearing of 0–360°.`);return {...r,x,y,az}}if(!get('sub'))throw Error(`CSV row ${i+2}: supply a subscriber.`);const ts=parseInputDateTime(get('time'),options?.inputTimeZone);if(!Number.isFinite(ts))throw Error(`CSV row ${i+2}: invalid or ambiguous start timestamp. ${inputDateTimeHint}`);return {...r,ts,sub:get('sub'),dest:get('dest'),extra:readOptionalCallValues(a,i+2,options||{})}})}
 const invalidateCalls=()=>{callInput=null;callOptions=null;caseRevision++;};
 function fileUI(p,k,keys,label,options){
   let form, generation=0;
@@ -53,11 +53,13 @@ function fileUI(p,k,keys,label,options){
       maps[k][key]=sel;
     }
     const current=form, selected=maps[k];
+    const requiredHint=isCalls?make('p','Fill in the required parameters outlined in red.',form):null;
+    if(requiredHint){requiredHint.className='call-parameters-required';requiredHint.hidden=true;requiredHint.setAttribute('role','status');mappingStatus.after(requiredHint);}
     const syncMissing=()=>{
       markMissingIds(selected.id,selected.site,selected.sector);
       for(const key of isCalls?['time','sub']:['x','y'])markMissing(selected[key]);
+      if(requiredHint)requiredHint.hidden=!current.querySelector('[data-missing-parameter]');
     };
-    current.addEventListener('calciteSelectChange',syncMissing);
     const ready=waitForMappingControls(Object.values(selected)).then(()=>{
       if(!dead&&mine===generation&&current.isConnected)syncMissing();
     });
@@ -75,12 +77,17 @@ function fileUI(p,k,keys,label,options){
       };
       for(const event of ['calciteSelectChange','input','change'])form.addEventListener(event,invalidateMapping);
     }
+    // Register after buildCallOptions so dependent controls are updated before the hint.
+    for(const event of isCalls?['calciteSelectChange','input','change']:['calciteSelectChange'])form.addEventListener(event,syncMissing);
     const validate=(automatic=false)=>{
-      const selected=isCalls?{...getOptions(),hasDestination:!!maps[k].dest.value}:undefined;
+      syncMissing();
+      const warning=missingParameterWarning(current);
+      if(warning){mappingStatus.textContent=warning;announce(warning,true);return;}
+      const selected=isCalls?{...getOptions(),hasDestination:!!maps[k].dest.value,inputTimeZone:displayTimeZone()}:undefined;
       if(isCalls)callOptionParameters(selected);
       const rows=normalize(k,selected);
       if(isCalls){callInput=rows;callOptions=selected;caseRevision++;state.dataRows=rows;for(const key of ['calls','callSectors','estimated','bands','tracks','time'])delete state.sets[key];rebuild();}
-      if(isCalls)form.dispatchEvent(new CustomEvent('call-input-validated',{bubbles:true}));
+      if(isCalls)form.dispatchEvent(new CustomEvent('call-input-validated',{bubbles:true,detail:{inputTimeZone:selected.inputTimeZone}}));
       const notice=`${rows.length.toLocaleString()} ${k==='sites'?'sector':'call'} rows validated${automatic?' automatically':''}.`;
       mappingStatus.textContent=notice;
       announce(notice);
@@ -103,7 +110,7 @@ const towerOptions=make('details');towerOptions.className='tower-options';make('
 fileUI(p1,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet (.csv)',towerOptions);let resetCallForm;
 const callDetails=make('details');callDetails.className='tower-options call-options';callDetails.dataset.callOptions='';
 make('summary','Call matching parameters',callDetails);
-text(callDetails,'Choose a call CSV. When all required columns match, the app verifies the rows automatically. Review the mapping and any optional settings before running call matching.');
+text(callDetails,'Choose a call CSV. When all required columns match, the app verifies the rows automatically. Review the mapping and any optional settings before running call matching. Timestamps without an offset use Settings → Time zone when validated.');
 make('div',null,callDetails).dataset.callColumns='';
 fileUI(p2,'calls',['id','site','sector','network','time','sub','dest'],'Choose call spreadsheet (.csv)',callDetails);
 text(p1,'For Excel files, save the desired sheet as CSV (UTF-8).');p1.append(towerOptions);text(p2,'Use the same cell ID scheme in both files. Use Settings to change the display time zone.');

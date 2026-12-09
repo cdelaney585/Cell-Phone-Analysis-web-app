@@ -1,4 +1,5 @@
 import { markMissing } from './missing-parameters.js';
+import { inputDateTimeHint, parseInputDateTime } from './display-time.js';
 
 export const additionalIdTypes = [
   ['UNIQUE_ID','Unique ID'], ['SITE_ID','Site ID'], ['SECTOR_ID','Sector ID'],
@@ -22,17 +23,16 @@ export const distanceUnits = [
 const radioUnits = ['3G','4G LTE','5G'];
 const bandTypes = [...radioUnits,'Custom'];
 const standardUnits = distanceUnits.map(([label])=>label);
-export const parseCallTimestamp = raw => /(?:Z|[+-]\d\d:?\d\d)$/i.test(raw) ? Date.parse(raw) : NaN;
-
-export function readOptionalCallValues(record, row, {columns={},ids={}}) {
+export function readOptionalCallValues(record, row, {columns={},ids={},inputTimeZone}={}) {
   const extra={};
   for(const [key,name,label,type] of optionalCallFields){
     if(!columns[key])continue;
     const raw=record[columns[key]];
     if(!raw){extra[name]=null;continue;}
-    const value=type==='Date'?parseCallTimestamp(raw):Number(raw);
+    const value=type==='Date'?parseInputDateTime(raw,inputTimeZone):Number(raw);
+    if(type==='Date'&&!Number.isFinite(value))throw Error(`CSV row ${row}: invalid or ambiguous ${label.toLowerCase()}. ${inputDateTimeHint}`);
     if(!Number.isFinite(value)||(/duration|timing_distance/.test(key)&&value<0)){
-      const expected=type==='Date'?'an ISO timestamp with a UTC offset':/duration|timing_distance/.test(key)?'a nonnegative number':'a number';
+      const expected=/duration|timing_distance/.test(key)?'a nonnegative number':'a number';
       throw Error(`CSV row ${row}: ${label} must be ${expected}.`);
     }
     extra[name]=value;
@@ -115,6 +115,7 @@ export function buildCallOptions(parent, headers, defaults={}) {
     band.parentElement.hidden=unit.parentElement.hidden||radioUnits.includes(unit.value);
     width.parentElement.hidden=widthUnit.parentElement.hidden=band.parentElement.hidden||band.value!=='Custom';
     markMissing(width,!width.parentElement.hidden);
+    markMissing(widthUnit,!widthUnit.parentElement.hidden);
   };
   parent.addEventListener('input',sync);
   parent.addEventListener('change',sync);

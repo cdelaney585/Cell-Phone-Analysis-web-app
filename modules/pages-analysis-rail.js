@@ -56,13 +56,14 @@ export function install(id,{enterprise}={}) {
   for(const zone of supportedTimeZones())select.add(new Option(zone.replaceAll('_',' '),zone));
   const help=document.createElement('p');
   help.id='display-time-zone-help';
-  help.textContent='Changes how times are displayed throughout the app. Source timestamps and job inputs are unchanged.';
+  help.textContent='Controls how times are displayed and how CSV timestamps without an offset are interpreted at validation. Revalidate the CSV to apply a different time zone to those inputs.';
   const active=document.createElement('p');
   active.setAttribute('role','status');
   const appearance=document.createElement('div');
   const restoreThemeControl=window.__app['cdr-control-fixes']?.moveThemeControl(appearance);
   settings.append(appearance,label,select,help,active);
-  mountMappingSettings(settings);
+  const unmountMappingSettings=mountMappingSettings(settings);
+  module.onTeardown(unmountMappingSettings);
   const syncSettings=()=>{
     select.value=timeZonePreference();
     active.textContent=`Displaying times in ${displayTimeLabel()}.`;

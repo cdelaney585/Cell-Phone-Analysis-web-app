@@ -5,6 +5,12 @@ export function markMissing(control, needed = true) {
   else control.removeAttribute('aria-invalid');
 }
 
+export function missingParameterWarning(container) {
+  const count = [...container.querySelectorAll('[data-missing-parameter]')]
+    .filter(control => !control.closest('[hidden]')).length;
+  return count ? `Warning: ${count} required ${count === 1 ? 'parameter is' : 'parameters are'} missing. Fill in the fields outlined in red and validate again.` : '';
+}
+
 // Either a combined ID or a complete tower/sector pair is enough.
 export function markMissingIds(id, site, sector) {
   const split = !id.value && Boolean(site.value || sector.value);

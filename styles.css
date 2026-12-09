@@ -67,8 +67,10 @@ arcgis-map{width:100%;height:100%;display:block}
 .call-options fieldset{display:grid;gap:8px;min-inline-size:0;margin:0;padding:8px;border:1px solid var(--calcite-color-border-2);border-radius:4px}
 .call-options legend{font-weight:600}
 .call-options label:not([hidden]){display:grid;gap:4px;font-size:13px}
-.tower-options [data-missing-parameter]{outline:2px solid var(--calcite-color-status-danger,#d83020);outline-offset:1px;border-radius:2px}
-.call-options :is(input,select)[data-missing-parameter]:focus-visible{border-color:var(--calcite-color-status-danger,#d83020);box-shadow:inset 0 0 0 1px var(--calcite-color-status-danger,#d83020)}
+[data-missing-parameter]{outline:2px solid var(--calcite-color-status-danger,#d83020);outline-offset:1px;border-radius:2px}
+.call-options :is(calcite-select,input,select)[data-missing-parameter]{outline:2px solid var(--calcite-color-status-danger,#d83020);outline-offset:1px}
+.call-options :is(calcite-select,input,select)[data-missing-parameter]:focus-within{outline-offset:2px}
+.call-parameters-required{margin:0;font-size:13px;color:var(--calcite-color-status-danger,#d83020);font-weight:600}
 .call-options label:has(input[type=checkbox]){display:flex;align-items:flex-start}
 .call-options select,.call-options input[type=number]{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:4px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
 .call-options :is(summary,input,select):focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:1px}
@@ -79,7 +81,28 @@ arcgis-map{width:100%;height:100%;display:block}
 .mapping-fields button{cursor:pointer}
 .mapping-fields :is(summary,input,textarea,button):focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:1px}
 .mapping-actions{display:flex;flex-wrap:wrap;gap:6px}
+.mapping-dialog{box-sizing:border-box;width:min(900px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:0;overflow:hidden;border:1px solid var(--calcite-color-border-2);border-radius:8px;color:inherit;background:var(--calcite-color-foreground-1);box-shadow:0 12px 44px #0006}
+.mapping-dialog::backdrop{background:#0008}
+.mapping-dialog-frame{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:calc(100dvh - 26px)}
+.mapping-dialog h2{margin:0;font-size:18px}
+.mapping-dialog-body{display:block;overflow:auto;overscroll-behavior:contain;padding:12px 18px}
+.mapping-dialog-body > *{margin:0 0 12px}
+.mapping-dialog-footer{padding:10px 18px;border-top:1px solid var(--calcite-color-border-2)}
+.mapping-dialog-footer p{margin:6px 0 0}
+.mapping-dialog-footer p:empty{margin:0}
+.mapping-selectors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.mapping-table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left}
+.mapping-table th,.mapping-table td{padding:6px;border-bottom:1px solid var(--calcite-color-border-3);vertical-align:top;overflow-wrap:anywhere}
+.mapping-table thead th{background:var(--calcite-color-foreground-2)}
+.mapping-table thead th:first-child{width:32%}
+.mapping-table textarea{display:block}
+.mapping-dialog button,.mapping-launch{padding:6px 10px;min-height:32px;color:inherit;font:inherit;background:var(--calcite-color-foreground-2);border:1px solid var(--calcite-color-border-1);border-radius:4px;cursor:pointer}
+.mapping-dialog-footer button:first-child{background:var(--calcite-color-brand);color:var(--calcite-color-text-inverse)}
+.mapping-dialog :is(button,select):focus-visible,.mapping-launch:focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:2px}
+.mapping-dialog select{width:100%;min-height:32px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1)}
 .enterprise-job{display:grid;gap:6px;padding-block:4px}
+.derived-input-status label{display:grid;gap:4px;font-size:13px}
+.derived-input-status input{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:4px 8px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
 .call-chart-plot{width:100%;min-width:0;overflow-x:auto}
 .call-chart-plot arcgis-chart{display:block;width:100%;height:330px}
 .call-chart-wide arcgis-chart{min-width:590px;height:340px}

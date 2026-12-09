@@ -1,4 +1,5 @@
 import { jobErrorPanel } from './job-diagnostics.js';
+import { markMissing } from './missing-parameters.js';
 import { beginGpProgress, showJobOutput } from './gp-progress.js';
 import { jobs } from './gp-workflow.js';
 import { makeCallParameters, makeDerivedParameters } from './gp-workflow.js';
@@ -25,21 +26,53 @@ export function install(id,{enterprise}) {
     const host=block.firstElementChild;
     if(kind==='calls')host.querySelector('[data-call-options]').after(box);
     if(kind==='time')host.querySelector('calcite-button').before(box);
+    // These tools take outputs from earlier jobs, not manually entered layer names.
+    const input=kind==='calls'?null:add(box,'div','');
+    if(input){input.className='derived-input-status';input.hidden=true;}
+    const validate=input?add(box,'calcite-button','Validate inputs'):null;
+    if(validate){validate.scale='s';validate.appearance='outline';}
     const button=add(box,'calcite-button',label);
     button.scale='s';button.width='full';button.appearance='outline';
     const status=add(box,'small',prerequisite);status.setAttribute('role','status');
     const diagnostics=jobErrorPanel(box);
     controls.push(box);
+    let checkInput;
+    if(validate){
+      const inputLabel=kind==='lines'?'Tower points':'Matched call points';
+      const label=add(input,'label',inputLabel);
+      const field=add(label,'input','');
+      field.readOnly=true;
+      checkInput=({demo,sets})=>{
+        const features=sets[kind==='lines'?'sites':'calls']?.features;
+        field.value=!demo&&features?.length?`${features.length.toLocaleString()} features available`:'';
+        input.hidden=false;
+        markMissing(field);
+        if(!field.value)throw Error(prerequisite);
+        return makeDerivedParameters(kind,sets);
+      };
+      validate.onclick=()=>{
+        try{checkInput(workspace.jobSnapshot());status.textContent='Inputs validated. You can run the tool.';}
+        catch(error){status.textContent=`Warning: ${error.message}`;}
+      };
+    }
     button.onclick=async()=>{
       if(button.loading)return;
       const before=workspace.jobSnapshot();
       const {sets}=before;
-      if(before.demo||(kind==='lines'&&!sets.sites?.features?.length)||(kind==='calls'&&(!sets.sites?.features?.length||!sets.sector?.features?.length||!before.rows?.length))||(['tracks','time'].includes(kind)&&!sets.calls?.features?.length)){
-        status.textContent=prerequisite;return;
+      if(kind==='calls'){
+        const options=host.querySelector('[data-call-options]');
+        if(options?.querySelector('[data-missing-parameter]')){
+          options.open=true;
+          status.textContent='Fill in the required call matching parameters outlined in red, then validate the CSV.';
+          return;
+        }
+      }
+      if(kind==='calls'&&(before.demo||!sets.sites?.features?.length||!sets.sector?.features?.length||!before.rows?.length)){
+        status.textContent=`Warning: ${prerequisite}`;return;
       }
       let params;
-      try {params=kind==='calls'?makeCallParameters(before.rows,sets,before.callOptions):makeDerivedParameters(kind,sets);}
-      catch(error){status.textContent=error.message;return;}
+      try {params=checkInput?checkInput(before):makeCallParameters(before.rows,sets,before.callOptions);}
+      catch(error){status.textContent=`Warning: ${error.message}`;return;}
       if(!confirm(`${label} sends the selected input records to the configured ArcGIS Enterprise service. Continue?`))return;
       diagnostics.clear();
       await finish(statusUpdate=>enterprise.runJob(kind,params,statusUpdate),before);
