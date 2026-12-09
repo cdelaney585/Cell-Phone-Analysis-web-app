@@ -85,10 +85,26 @@ function fileUI(p,k,keys,label,options){
       if(warning){mappingStatus.textContent=warning;announce(warning,true);return;}
       const selected=isCalls?{...getOptions(),hasDestination:!!maps[k].dest.value,inputTimeZone:displayTimeZone()}:undefined;
       if(isCalls)callOptionParameters(selected);
-      const rows=normalize(k,selected);
+      const adjustments={};
+      if(isCalls){
+        selected.dateOrder ||= inferInputDateOrder(src.rows,[maps[k].time.value,selected.columns.end_time_field].filter(Boolean));
+        selected.timestampOptions={dateOrder:selected.dateOrder,onAdjustment:key=>{adjustments[key]=(adjustments[key]||0)+1;}};
+      }
+      let rows;
+      try{rows=normalize(k,selected);}catch(error){
+        if(isCalls&&callInput)invalidateCalls();
+        mappingStatus.textContent=error.message;
+        announce(error.message,true);
+        return;
+      }
+      if(isCalls)delete selected.timestampOptions;
       if(isCalls){callInput=rows;callOptions=selected;caseRevision++;state.dataRows=rows;for(const key of ['calls','callSectors','estimated','bands','tracks','time'])delete state.sets[key];rebuild();}
-      if(isCalls)form.dispatchEvent(new CustomEvent('call-input-validated',{bubbles:true,detail:{inputTimeZone:selected.inputTimeZone}}));
-      const notice=`${rows.length.toLocaleString()} ${k==='sites'?'sector':'call'} rows validated${automatic?' automatically':''}.`;
+      if(isCalls)form.dispatchEvent(new CustomEvent('call-input-validated',{bubbles:true,detail:{inputTimeZone:selected.inputTimeZone,dateOrder:selected.dateOrder}}));
+      const details=[];
+      if(adjustments['date-order'])details.push(`${adjustments['date-order']} numeric date(s) read as ${selected.dateOrder==='mdy'?'Month/Day/Year':'Day/Month/Year'}`);
+      if(adjustments.repeated)details.push(`${adjustments.repeated} repeated clock time(s) used the first occurrence`);
+      if(adjustments.skipped)details.push(`${adjustments.skipped} skipped clock time(s) moved forward by the clock change`);
+      const notice=`${rows.length.toLocaleString()} ${k==='sites'?'sector':'call'} rows validated${automatic?' automatically':''}.${details.length?` Review timestamp assumptions (${selected.inputTimeZone}): ${details.join('; ')}.`:''}`;
       mappingStatus.textContent=notice;
       announce(notice);
     };
