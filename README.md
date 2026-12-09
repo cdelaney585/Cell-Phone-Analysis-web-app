@@ -1,6 +1,6 @@
 # Cell Phone Analysis web app
 
-Static ArcGIS Maps SDK app for GitHub Pages. It does not require ProWork, `arcctl`, npm, or a build step at runtime. The fictional sample loads on startup. Do not upload or use real case data on a public demo site.
+Static ArcGIS Maps SDK app for GitHub Pages. It does not require ProWork, `arcctl`, npm, or a build step at runtime. The workspace starts without case data. Choose **Try fictional example** to load the sample. To switch between light and dark mode, open **Settings** on the right rail. Do not upload or use real case data on a public demo site.
 
 ## Deploy
 

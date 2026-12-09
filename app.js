@@ -98,7 +98,12 @@ async function enableEnterprise() {
       await requireSignIn();
       const redact=diagnosticRedactor(parameters),tool=jobs[kind].name;
       let job,lastStatus,latestMessages=[];
-      try {job=await gp.submitJob(tasks[kind],parameters);}
+      // The SDK encodes arrays of objects as GP multivalues, which turns each
+      // GPValueTable row into a string. Send the complete table as JSON instead.
+      const submission=Array.isArray(parameters.id_fields)
+        ? {...parameters,id_fields:JSON.stringify(parameters.id_fields)}
+        : parameters;
+      try {job=await gp.submitJob(tasks[kind],submission);}
       catch(error) {
         throw new JobDiagnostic('No job ID was returned. Check ArcGIS Server before submitting again.',{
           tool,stage:'Submission',messages:arcgisMessages(error,redact)
@@ -159,7 +164,6 @@ async function start() {
     const { install } = await import(`./modules/${id}.js`);
     await install(id,{enterprise});
   }
-  controllers['cdr-workspace'].demo();
   startup.hidden=true;
 }
 const timer=setTimeout(()=>{startup.textContent='The map is taking longer than expected. Check access to the ArcGIS SDK and basemap services.';},20000);

@@ -29,7 +29,9 @@ export function install(id) {
   help.textContent='Changes how times are displayed throughout the app. Source timestamps and job inputs are unchanged.';
   const active=document.createElement('p');
   active.setAttribute('role','status');
-  settings.append(label,select,help,active);
+  const appearance=document.createElement('div');
+  const restoreThemeControl=window.__app['cdr-control-fixes']?.moveThemeControl(appearance);
+  settings.append(appearance,label,select,help,active);
   const syncSettings=()=>{
     select.value=timeZonePreference();
     active.textContent=`Displaying times in ${displayTimeLabel()}.`;
@@ -73,6 +75,7 @@ export function install(id) {
     workspace.removeEventListener('keydown',escape);
     window.removeEventListener(displayTimeChange,syncSettings);
     window.removeEventListener('focus',refreshSystemTimeZone);
+    restoreThemeControl?.();
     settings.remove();
     reviewBody.hidden=false;
     for(const button of Object.values(tools))button.onclick=null;
