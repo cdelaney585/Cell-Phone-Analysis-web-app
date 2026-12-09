@@ -1,0 +1,10 @@
+.env*
+*.csv
+*.xlsx
+*.xls
+*.json
+*.gdb/
+*.zip
+*.log
+*.pem
+*.key
