@@ -15,12 +15,16 @@ For a standalone fictional demo, leave the URLs and client ID blank. For an appr
 ## Run the tools
 
 1. **Sign in to Portal** before choosing files, since the sign-in redirect may reload the page.
-2. Under **Load towers**, select and validate a tower CSV, enter a suitable local projected WKID, and click **Run tower job**. The Run controls are shown even before files are loaded; they tell you which inputs are missing. The app maps the returned tower points and sector polygons.
+2. Under **Load towers**, select and validate a tower CSV, and click **Run tower job**. The output WKID defaults to Web Mercator (3857) and can be overridden. Tower CSV longitude and latitude are still read as WGS 84 (4326); the output setting does not reinterpret input coordinates. The Run controls are shown even before files are loaded; they tell you which inputs are missing. The app maps the returned tower points and sector polygons.
 3. **Run sector lines** can use those tower points without call data.
 4. Under **Load call records**, select a call CSV, map its columns and click **Validate columns**, then **Run call matching**. Use the same combined cell IDs as the tower CSV and timestamps with an explicit UTC offset. The app retains the original call rows to review unmatched records and destination details.
 5. Under **Explore & print**, **Run track segments** and **Run 3D by time** use the matched call points. Open **3D time view** after its job succeeds. The app explicitly requests and checks Z values.
 
-Jobs run one at a time in a tab. Each tool shows its job ID and status, and applies the outputs without a JSON download or upload. Use fictional data for the first end-to-end Enterprise test. Manual result imports remain available if needed. The app does not request hosted output feature services.
+Jobs run one at a time in a tab. Each tool shows its job ID and status, and applies the outputs without a JSON download or upload. Use fictional data for the first end-to-end Enterprise test. The app does not request hosted output feature services.
+
+## Add portal layers
+
+Sign in to the configured portal and open **Add portal layers** at the upper right of the map. Search by name, tag, or item ID, or search with an empty field to browse. Add compatible layers you have permission to access, then show, hide, zoom to, or remove them from the same panel. Layers are for display only: they are not inputs to the case tools, and additions are not saved to the portal.
 
 ## Explore the charts
 

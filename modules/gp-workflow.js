@@ -1,3 +1,5 @@
+export const DEFAULT_OUTPUT_WKID = 3857;
+
 export const jobs = Object.freeze({
   sites:{url:'towerTaskUrl', name:'Cell Site Records To Feature Class', outputs:['out_site_feature_class','out_sector_feature_class']},
   calls:{url:'callTaskUrl', name:'Cell Phone Records To Feature Class', outputs:['out_site_feature_class','out_sector_feature_class']},

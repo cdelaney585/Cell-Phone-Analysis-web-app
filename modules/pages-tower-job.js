@@ -1,5 +1,5 @@
 import { jobErrorPanel } from './job-diagnostics.js';
-import { jobs } from './gp-workflow.js';
+import { DEFAULT_OUTPUT_WKID, jobs } from './gp-workflow.js';
 export async function install(id,{enterprise}) {
   const m=window.__prowork.module(id);
   const root=document.querySelector('#panel-left calcite-block');
@@ -11,9 +11,10 @@ export async function install(id,{enterprise}) {
   pane.className='enterprise-job';
   pane.dataset.job='sites';
   host.firstElementChild.after(pane);
-  const prerequisite='Choose a tower CSV and validate its columns, then enter a projected WKID and run.';
+  const prerequisite='Choose a tower CSV and validate its columns, then run. The output defaults to Web Mercator (3857).';
   const label=make('calcite-label','Projected output coordinate system (WKID)',pane);
-  const wkid=make('calcite-input-number',null,label); wkid.min='1'; wkid.step='1';
+  const wkid=make('calcite-input-number',null,label); wkid.min='1'; wkid.step='1'; wkid.value=String(DEFAULT_OUTPUT_WKID);
+  const outputWkid=()=>String(wkid.value??'').trim()===''?DEFAULT_OUTPUT_WKID:Number(wkid.value);
   const run=make('calcite-button','Run tower job',pane);
   run.width='full'; run.scale='s';
   const status=make('small',prerequisite,pane); status.setAttribute('role','status');
@@ -31,9 +32,10 @@ export async function install(id,{enterprise}) {
     const coverage=window.__app['cdr-tower-import-coverage'];
     const input=coverage?.getInputs?.();
     if(!input||input===clearedInput){status.textContent='Validate your tower CSV first.';return;}
-    if(!Number.isInteger(Number(wkid.value))||Number(wkid.value)<=0){status.textContent='Enter a projected output WKID.';await wkid.setFocus?.();return;}
-    const generation=sessionGeneration, revision=workspace.jobSnapshot().revision, wkidValue=Number(wkid.value);
-    const unchanged=()=>pane.isConnected&&generation===sessionGeneration&&revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===Number(wkid.value);
+    const wkidValue=outputWkid();
+    if(!Number.isSafeInteger(wkidValue)||wkidValue<=0){status.textContent='Enter a projected output WKID.';await wkid.setFocus?.();return;}
+    const generation=sessionGeneration, revision=workspace.jobSnapshot().revision;
+    const unchanged=()=>pane.isConnected&&generation===sessionGeneration&&revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
     if(!confirm('Send the validated tower table to the configured ArcGIS Enterprise service?')) return;
     diagnostics.clear();
     await finish(onStatus=>enterprise.run(input,wkidValue,onStatus),unchanged);
@@ -59,5 +61,5 @@ export async function install(id,{enterprise}) {
   const sidebar=document.querySelector('#panel-left');
   sidebar.addEventListener('click',invalidator,true);
   m.onTeardown(()=>{pane.remove();sidebar.removeEventListener('click',invalidator,true);});
-  m.setController({});
+  m.setController({outputWkid});
 }

@@ -1,18 +1,18 @@
 import { config } from './config.js';
-import { jobs, readJobResults } from './modules/gp-workflow.js';
+import { DEFAULT_OUTPUT_WKID, jobs, readJobResults } from './modules/gp-workflow.js';
 import { JobDiagnostic, arcgisMessages, diagnosticRedactor } from './modules/job-diagnostics.js';
 
 const modules = [
   'cdr-workspace','cdr-layout','cdr-quick-start','cdr-control-fixes',
   'cdr-map-labels','cdr-visual-polish','cdr-local-workspace','cdr-workflow-width',
   'cdr-popup-source-details','cdr-timeline-map-sync',
-  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail'
+  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail','pages-portal-layers'
 ];
 const startup = document.querySelector('#startup-status');
 const workspace = document.querySelector('#workspace');
 const controllers = Object.create(null);
 const cleanups = [];
-const authConfigured = Boolean(config.portalUrl && config.oauthClientId && config.towerTaskUrl);
+const authConfigured = Boolean(config.portalUrl && config.oauthClientId);
 
 window.__app = controllers;
 window.__esriLayers = Object.create(null);
@@ -58,6 +58,7 @@ async function enableEnterprise() {
     signedIn = await identity.checkSignInStatus(sharing).then(()=>true,()=>false);
     signIn.textContent = signedIn ? 'Signed in to Portal' : 'Sign in to Portal';
     signIn.disabled = signedIn;
+    window.dispatchEvent(new Event('cdr-portal-session-change'));
   }
   signIn.addEventListener('click',async()=>{
     signIn.loading=true;
@@ -134,10 +135,11 @@ async function enableEnterprise() {
     });
   }
   return {
+    portalUrl,isSignedIn:()=>signedIn,
     available:kind=>Boolean(tasks[kind]),
     runJob,
-    async run(input,wkid,onStatus) {
-      if (!Number.isSafeInteger(wkid) || wkid<=0 || wkid===3857 || new SpatialReference({wkid}).isGeographic) throw Error('Enter an appropriate local projected output WKID (not latitude/longitude or Web Mercator).');
+    async run(input,wkid=DEFAULT_OUTPUT_WKID,onStatus) {
+      if (!Number.isSafeInteger(wkid) || wkid<=0 || new SpatialReference({wkid}).isGeographic) throw Error('Enter an appropriate projected output WKID, such as 3857 for Web Mercator.');
       return runJob('sites',{...input,out_coordinate_system:{wkid}},onStatus);
     }
   };

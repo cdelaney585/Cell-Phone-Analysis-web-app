@@ -10,10 +10,10 @@ export function install(id,{enterprise}) {
   const controls=[];
   if(!enterprise){m.setController({});return;}
   const specs=[
-    ['calls','Run call matching',1,'Validate the call CSV and run or import the corresponding tower results first.'],
-    ['lines','Run sector lines',0,'Run or import the tower results first.'],
-    ['tracks','Run track segments',2,'Run call matching or import matching call points first.'],
-    ['time','Run 3D by time',2,'Run call matching or import matching call points first.']
+    ['calls','Run call matching',1,'Validate the call CSV and run the corresponding tower job first.'],
+    ['lines','Run sector lines',0,'Run the tower job first.'],
+    ['tracks','Run track segments',2,'Run call matching first.'],
+    ['time','Run 3D by time',2,'Run call matching first.']
   ];
   for(const [kind,label,index,prerequisite] of specs){
     if(!enterprise.available(kind))continue;

@@ -32,6 +32,18 @@ arcgis-map{width:100%;height:100%;display:block}
 }
 
 .display-settings{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.portal-layer-panel{box-sizing:border-box;width:min(300px,calc(100vw - 130px));max-height:min(55vh,400px);overflow:auto;padding:10px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);font:13px system-ui,sans-serif;overflow-wrap:anywhere}
+.portal-layer-panel h2,.portal-layer-panel h3{margin:0 0 8px;font-size:14px}
+.portal-layer-panel label{display:block;margin-bottom:4px;font-weight:600}
+.portal-layer-panel button,.portal-layer-panel input{min-height:32px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
+.portal-layer-panel button{padding-inline:6px;cursor:pointer}
+.portal-layer-panel button:disabled{opacity:.65;cursor:default}
+.portal-layer-panel :focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:1px}
+.portal-layer-actions{display:flex;flex-wrap:wrap;gap:5px}
+.portal-layer-actions input{box-sizing:border-box;min-width:0;flex:1;padding:4px}
+.portal-layer-panel ul{list-style:none;margin:0;padding:0}
+.portal-layer-panel li{display:grid;justify-items:start;gap:4px;padding:6px 0;border-top:1px solid var(--calcite-color-border-2)}
+.portal-layer-panel section:not([hidden]){margin-top:10px}
 .display-settings label{font-weight:600}
 .display-settings select{width:100%;min-height:36px;padding:4px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
 .display-settings select:focus-visible{outline:2px solid var(--calcite-color-brand)}
