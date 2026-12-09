@@ -1,3 +1,5 @@
+import { displayTimeChange, displayTimeLabel, refreshSystemTimeZone, setTimeZonePreference, supportedTimeZones, timeZonePreference } from './display-time.js';
+
 export function install(id) {
   const module=window.__prowork.module(id);
   const workspace=document.querySelector('#workspace');
@@ -8,15 +10,46 @@ export function install(id) {
   const tools=Object.fromEntries([...rail.querySelectorAll('button[data-panel]')].map(button=>[button.dataset.panel,button]));
   const compact=matchMedia('(max-width: 1020px)');
   const reviewController=window.__app['cdr-workspace'];
+  const reviewBody=review.querySelector('.panel-body');
+  const settings=document.createElement('div');
+  settings.className='panel-body display-settings';
+  settings.hidden=true;
+  review.append(settings);
+  const label=document.createElement('label');
+  label.textContent='Time zone';
+  label.htmlFor='display-time-zone';
+  const select=document.createElement('select');
+  select.id='display-time-zone';
+  select.setAttribute('aria-describedby','display-time-zone-help');
+  select.add(new Option('System time (default)','system'));
+  select.add(new Option('UTC','UTC'));
+  for(const zone of supportedTimeZones())select.add(new Option(zone.replaceAll('_',' '),zone));
+  const help=document.createElement('p');
+  help.id='display-time-zone-help';
+  help.textContent='Changes how times are displayed throughout the app. Source timestamps and job inputs are unchanged.';
+  const active=document.createElement('p');
+  active.setAttribute('role','status');
+  settings.append(label,select,help,active);
+  const syncSettings=()=>{
+    select.value=timeZonePreference();
+    active.textContent=`Displaying times in ${displayTimeLabel()}.`;
+  };
+  select.onchange=()=>setTimeZonePreference(select.value);
+  window.addEventListener(displayTimeChange,syncSettings);
+  window.addEventListener('focus',refreshSystemTimeZone);
+  syncSettings();
   let selected='charts';
   function showReview(kind, reveal=false) {
     selected=kind;
     workspace.classList.toggle('review-closed',!kind);
     review.hidden=!kind;
-    for(const key of ['charts','records']) tools[key].setAttribute('aria-expanded',String(kind===key));
-    if(!kind){reviewController.review();return;}
-    heading.textContent=kind==='records'?'Call records':'Charts';
-    reviewController.setReviewMode(kind);
+    for(const key of ['charts','records','settings']) tools[key].setAttribute('aria-expanded',String(kind===key));
+    settings.hidden=kind!=='settings';
+    reviewBody.hidden=kind==='settings';
+    if(!kind||kind==='settings')reviewController.review();
+    if(!kind)return;
+    heading.textContent={records:'Call records',charts:'Charts',settings:'Settings'}[kind];
+    if(kind!=='settings')reviewController.setReviewMode(kind);
     review.scrollTop=0;
     if(reveal&&compact.matches)review.scrollIntoView({block:'nearest'});
   }
@@ -26,7 +59,7 @@ export function install(id) {
     tools.timeline.setAttribute('aria-expanded',String(show));
     if(show&&reveal&&compact.matches)footer.scrollIntoView({block:'nearest'});
   }
-  for(const key of ['charts','records'])tools[key].onclick=()=>showReview(selected===key?null:key,true);
+  for(const key of ['charts','records','settings'])tools[key].onclick=()=>showReview(selected===key?null:key,true);
   tools.timeline.onclick=()=>showTimeline(footer.hidden,true);
   const escape=event=>{
     if(event.key!=='Escape'||event.defaultPrevented)return;
@@ -38,6 +71,10 @@ export function install(id) {
   showTimeline(true);
   module.onTeardown(()=>{
     workspace.removeEventListener('keydown',escape);
+    window.removeEventListener(displayTimeChange,syncSettings);
+    window.removeEventListener('focus',refreshSystemTimeZone);
+    settings.remove();
+    reviewBody.hidden=false;
     for(const button of Object.values(tools))button.onclick=null;
   });
   module.setController({});

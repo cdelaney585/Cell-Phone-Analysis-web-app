@@ -31,6 +31,11 @@ arcgis-map{width:100%;height:100%;display:block}
   #panel-left{border-right:0;border-top:1px solid var(--calcite-color-border-2);overflow:visible}
 }
 
+.display-settings{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.display-settings label{font-weight:600}
+.display-settings select{width:100%;min-height:36px;padding:4px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
+.display-settings select:focus-visible{outline:2px solid var(--calcite-color-brand)}
+.display-settings p{margin:0;color:var(--calcite-color-text-2);font-size:12px}
 .call-chart-heading{font-size:14px;margin:4px 0 0}
 .call-chart-note{margin:0;color:var(--calcite-color-text-2);font-size:12px}
 .enterprise-job{display:grid;gap:6px;padding-block:4px}

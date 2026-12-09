@@ -24,7 +24,7 @@ Jobs run one at a time in a tab. Each tool shows its job ID and status, and appl
 
 ## Explore the charts
 
-Select **Charts** in the right rail. ArcGIS Charts Components render call totals by sector, tower, destination, UTC hour, or weekday and UTC hour (stacked columns). The timeline filters every chart. Sector and tower charts count matched calls only; the other charts include all records in the selected range. **View chart data** opens the exact plotted counts. Charts use an in-memory table of aggregates and do not publish a hosted layer.
+Select **Charts** in the right rail. ArcGIS Charts Components render call totals by sector, tower, destination, hour, or weekday and hour (stacked columns). The timeline filters every chart. In the right rail, open **Settings → Time zone** to follow system time (default), use UTC, or choose a named time zone. The preference is saved in this browser and applies to the timeline, records, chart buckets, pop-ups, and printed reports. It does not change source timestamps or job inputs. Job diagnostics retain UTC for correlation with server logs. Sector and tower charts count matched calls only; the other charts include all records in the selected range. **View chart data** opens the exact plotted counts. Charts use an in-memory table of aggregates and do not publish a hosted layer.
 
 ## Troubleshoot a job
 

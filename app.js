@@ -5,7 +5,7 @@ import { JobDiagnostic, arcgisMessages, diagnosticRedactor } from './modules/job
 const modules = [
   'cdr-workspace','cdr-layout','cdr-quick-start','cdr-control-fixes',
   'cdr-map-labels','cdr-visual-polish','cdr-local-workspace','cdr-workflow-width',
-  'cdr-popup-source-details','cdr-local-time-copy','cdr-timeline-map-sync',
+  'cdr-popup-source-details','cdr-timeline-map-sync',
   'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail'
 ];
 const startup = document.querySelector('#startup-status');

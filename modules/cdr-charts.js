@@ -1,3 +1,5 @@
+import { displayTimeZone, displayWeekdayHour } from './display-time.js';
+
 // ArcGIS Charts Components bundled for the same SDK version as the map.
 const chartsUrl='https://js.arcgis.com/5.1/charts-components/index.js';
 let modules;
@@ -8,22 +10,24 @@ function loadCharts(){
 const hourLabel=i=>`${String(i).padStart(2,'0')}:00`;
 const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const weekdayColors=[[67,154,220],[233,125,54],[90,173,111],[181,134,226],[208,169,52],[46,181,184],[225,108,151]];
-const modeInfo={sector:['Calls by sector','Sector'],site:['Calls by tower','Tower'],dest:['Calls by destination','Destination'],hour:['Calls by hour (UTC)','Hour (UTC)'],week:['Calls by weekday and hour (UTC)','Hour (UTC)']};
+const modeInfo={sector:['Calls by sector','Sector'],site:['Calls by tower','Tower'],dest:['Calls by destination','Destination'],hour:['Calls by hour','Hour'],week:['Calls by weekday and hour','Hour']};
 
 export function chartData(mode,rows){
+  const zone=displayTimeZone();
   const spatial=mode==='sector'||mode==='site';
   if(mode==='dest'&&!rows.some(row=>row.dest))return {empty:'No destination values in this range. Load the call CSV and map its destination column.'};
   const counts=new Map();
   if(mode==='week'){
     const matrix=days.map(()=>Array(24).fill(0));
-    for(const {ts} of rows){const d=new Date(ts);matrix[(d.getUTCDay()+6)%7][d.getUTCHours()]++;}
-    return {heading:modeInfo[mode][0],x:modeInfo[mode][1],note:'All call records in the selected range, grouped by UTC weekday and hour.',byWeekday:true,
+    for(const {ts} of rows){const {weekday,hour}=displayWeekdayHour(ts);if(weekday&&Number.isInteger(hour))matrix[days.indexOf(weekday)][hour]++;}
+    return {heading:modeInfo[mode][0],x:`Hour (${zone})`,note:`All call records in the selected range, grouped by weekday and hour in ${zone}. Repeated hours at daylight-saving transitions are combined.`,byWeekday:true,
       values:matrix.flatMap((hours,i)=>hours.map((total,h)=>({category:hourLabel(h),weekday:days[i],total})))};
   }
   if(mode==='hour')for(let i=0;i<24;i++)counts.set(hourLabel(i),0);
   for(const row of rows){
     if(spatial&&!row.match)continue;
-    const key=mode==='site'?row.tower:mode==='sector'?row.cell:mode==='dest'?row.dest||'Not supplied':hourLabel(new Date(row.ts).getUTCHours());
+    const key=mode==='site'?row.tower:mode==='sector'?row.cell:mode==='dest'?row.dest||'Not supplied':hourLabel(displayWeekdayHour(row.ts).hour);
+    if(mode==='hour'&&!counts.has(key))continue;
     counts.set(key,(counts.get(key)||0)+1);
   }
   if(!counts.size)return {empty:'No matched calls in range.'};
@@ -31,7 +35,7 @@ export function chartData(mode,rows){
   if(mode!=='hour')entries.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
   const limit=mode==='hour'?24:15;
   const base=mode==='site'?'Matched calls only. Towers without an ID are grouped by coordinates.':spatial?'Matched calls only.':'All call records in the selected range.';
-  return {heading:modeInfo[mode][0],x:modeInfo[mode][1],note:entries.length>limit?`${base} Showing the top ${limit} of ${entries.length} groups.`:base,
+  return {heading:modeInfo[mode][0],x:mode==='hour'?`Hour (${zone})`:modeInfo[mode][1],note:entries.length>limit?`${base} Showing the top ${limit} of ${entries.length} groups.`:base,
     values:entries.slice(0,limit).map(([category,total])=>({category,total}))};
 }
 
@@ -51,10 +55,10 @@ export function renderCallChart(parent,mode,rows){
   details.addEventListener('toggle',()=>{
     if(!details.open||details.querySelector('table'))return;
     const table=make('table','',details),head=make('thead','',table),header=make('tr','',head),body=make('tbody','',table);
-    for(const label of [...(data.byWeekday?['Weekday (UTC)']:[]),data.x,'Calls']){const cell=make('th',label,header);cell.scope='col';}
+    for(const label of [...(data.byWeekday?['Weekday']:[]),data.x,'Calls']){const cell=make('th',label,header);cell.scope='col';}
     for(const row of data.values){const tr=make('tr','',body);for(const v of [...(data.byWeekday?[row.weekday]:[]),row.category,row.total])make('td',String(v),tr);}
   });
-  let disposed=false,layer,chart;
+  let disposed=false,layer,chart,loading;
   const timeout=setTimeout(()=>errorMessage(),18000);
   const errorMessage=()=>{clearTimeout(timeout);if(!disposed){status.textContent='The ArcGIS chart could not render. You can still open View chart data.';plot.hidden=true;}};
   (async()=>{
@@ -65,7 +69,8 @@ export function renderCallChart(parent,mode,rows){
     fields.push(...series.map(name=>({name,alias:data.byWeekday?name:'Calls',type:'integer'})));
     const records=data.byWeekday?Array.from({length:24},(_,h)=>({category:hourLabel(h),...Object.fromEntries(days.map((day,i)=>[day,data.values[i*24+h].total]))})):data.values;
     layer=new FeatureLayer({objectIdField:'ObjectID',geometryType:null,fields,source:records.map((attributes,i)=>({attributes:{ObjectID:i+1,...attributes}}))});
-    const model=await createModel({layer,chartType:'barChart'});
+    loading=createModel({layer,chartType:'barChart'});
+    const model=await loading;
     if(disposed)return;
     model.xAxisField='category';
     model.aggregationType='sum';
@@ -83,7 +88,7 @@ export function renderCallChart(parent,mode,rows){
     chart=document.createElement('arcgis-chart');
     chart.setAttribute('aria-label',data.heading);
     chart.animationsEnabled=false;
-    chart.timeZone='UTC';
+    chart.timeZone=displayTimeZone();
     chart.skipChartCreationQueue=true;
     chart.addEventListener('arcgisRenderingComplete',()=>{clearTimeout(timeout);if(!disposed){status.textContent='';plot.hidden=false;}});
     chart.addEventListener('arcgisDataProcessError',errorMessage);
@@ -91,5 +96,5 @@ export function renderCallChart(parent,mode,rows){
     chart.model=model;
     plot.append(chart);
   })().catch(error=>{if(!disposed){console.warn('ArcGIS chart initialization failed:',error?.name);errorMessage();}});
-  return ()=>{disposed=true;clearTimeout(timeout);chart?.remove();layer?.destroy();};
+  return ()=>{disposed=true;clearTimeout(timeout);chart?.remove();if(layer){const release=()=>layer.destroy();if(loading&&!chart)loading.then(release,release);else release();}};
 }
