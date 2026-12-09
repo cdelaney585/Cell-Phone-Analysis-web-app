@@ -15,12 +15,12 @@ For a standalone fictional demo, leave the URLs and client ID blank. For an appr
 ## Run the tools
 
 1. **Sign in to Portal** before choosing files, since the sign-in redirect may reload the page.
-2. Under **Load towers**, select and validate a tower CSV, and click **Run tower job**. The output WKID defaults to Web Mercator (3857) and can be overridden. Tower CSV longitude and latitude are still read as WGS 84 (4326); the output setting does not reinterpret input coordinates. The Run controls are shown even before files are loaded; they tell you which inputs are missing. The app maps the returned tower points and sector polygons.
-3. **Run sector lines** can use those tower points without call data.
+2. Under **Load towers**, select and validate a tower CSV. The output WKID defaults to Web Mercator (3857). **Refresh from map extent** suggests a WGS 84 UTM zone if the current extent fits one standard zone, otherwise it suggests Web Mercator. Select **Use suggested WKID** to apply it, or enter a different projected WKID. The app still reads tower CSV longitude and latitude as WGS 84 (4326).
+3. Click **Run tower job**. After it succeeds, the app uses the returned tower points to run **Generate Sector Lines** automatically if that tool is configured. No call data is required for this step.
 4. Under **Load call records**, select a call CSV, map its columns and click **Validate columns**, then **Run call matching**. Use the same combined cell IDs as the tower CSV and timestamps with an explicit UTC offset. The app retains the original call rows to review unmatched records and destination details.
-5. Under **Explore & print**, **Run track segments** and **Run 3D by time** use the matched call points. Open **3D time view** after its job succeeds. The app explicitly requests and checks Z values.
+5. Under **Explore & print**, **Run track segments** and **Run 3D by time** use the matched call points. The time-enabled points are added to the 2D map, with heights available in **3D time view**.
 
-Jobs run one at a time in a tab. Each tool shows its job ID and status, and applies the outputs without a JSON download or upload. Use fictional data for the first end-to-end Enterprise test. The app does not request hosted output feature services.
+Jobs run one at a time in a tab. The status bar shows which tool is running, its job ID when available, and its progress. Successful jobs add all returned layers and zoom to their extent without manual JSON imports. Use fictional data for the first end-to-end Enterprise test. The app does not request hosted output feature services.
 
 ## Add portal layers
 

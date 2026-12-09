@@ -6,6 +6,11 @@ body{font:14px system-ui,sans-serif;display:flex;flex-direction:column;backgroun
 header{padding:12px 18px;border-bottom:1px solid var(--calcite-color-border-2,#536070);display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:20px;margin:0}
 header p{margin:.25rem 0 0;color:var(--calcite-color-text-2,#b0bac6)}
+#gp-progress:has(span:empty){display:none}
+#gp-progress{display:flex;align-items:center;gap:8px;padding:6px 18px;border-bottom:1px solid var(--calcite-color-border-2);background:var(--calcite-color-foreground-1);font-size:13px}
+#gp-progress[data-running]::before{content:"";width:10px;height:10px;flex:none;border:2px solid var(--calcite-color-border-1);border-top-color:var(--calcite-color-brand);border-radius:50%;animation:gp-spin .85s linear infinite}
+@keyframes gp-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#gp-progress[data-running]::before{animation:none;background:var(--calcite-color-brand)}}
 #startup-status{padding:0 18px}
 #workspace{display:grid;flex:1;min-height:0;grid-template-columns:minmax(270px,344px) minmax(0,1fr) minmax(250px,350px) 72px;grid-template-rows:minmax(0,1fr) auto;grid-template-areas:'left map right rail' 'left footer right rail'}
 #workspace.review-closed{grid-template-columns:minmax(270px,344px) minmax(0,1fr) 0 72px}

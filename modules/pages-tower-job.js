@@ -1,62 +1,90 @@
 import { jobErrorPanel } from './job-diagnostics.js';
-import { DEFAULT_OUTPUT_WKID, jobs } from './gp-workflow.js';
+import { DEFAULT_OUTPUT_WKID, jobs, makeDerivedParameters } from './gp-workflow.js';
+import { suggestProjectedWkid } from './projected-wkid.js';
+import { beginGpProgress } from './gp-progress.js';
+
 export async function install(id,{enterprise}) {
   const m=window.__prowork.module(id);
+  if(!enterprise?.available('sites')){m.setController({});return;}
   const root=document.querySelector('#panel-left calcite-block');
-  if(!enterprise?.available('sites')) { m.setController({}); return; }
-  let busy=false, sessionGeneration=0, clearedInput;
-  function make(tag,text,parent){ const e=document.createElement(tag); if(text)e.textContent=text; parent.append(e); return e; }
+  const workspace=window.__app['cdr-workspace'], view=window.__esriView;
+  const hasLines=enterprise.available('lines');
+  let busy=false, sessionGeneration=0, clearedInput, suggested;
+  function make(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;}
   const host=root.firstElementChild;
-  const pane=make('div',null,host);
-  pane.className='enterprise-job';
-  pane.dataset.job='sites';
-  host.firstElementChild.after(pane);
-  const prerequisite='Choose a tower CSV and validate its columns, then run. The output defaults to Web Mercator (3857).';
+  const pane=make('div',null,host);pane.className='enterprise-job';pane.dataset.job='sites';host.firstElementChild.after(pane);
+  const prerequisite='Choose a tower CSV and validate its columns, then run.';
   const label=make('calcite-label','Projected output coordinate system (WKID)',pane);
-  const wkid=make('calcite-input-number',null,label); wkid.min='1'; wkid.step='1'; wkid.value=String(DEFAULT_OUTPUT_WKID);
+  const wkid=make('calcite-input-number',null,label);wkid.min='1';wkid.step='1';wkid.value=String(DEFAULT_OUTPUT_WKID);
   const outputWkid=()=>String(wkid.value??'').trim()===''?DEFAULT_OUTPUT_WKID:Number(wkid.value);
-  const run=make('calcite-button','Run tower job',pane);
-  run.width='full'; run.scale='s';
-  const status=make('small',prerequisite,pane); status.setAttribute('role','status');
+  const refresh=make('calcite-button','Refresh from map extent',pane);refresh.scale='s';refresh.appearance='outline';
+  const suggestion=make('small',null,pane);suggestion.setAttribute('role','status');
+  const use=make('calcite-button','Use suggested WKID',pane);use.scale='s';use.appearance='outline';
+  function refreshSuggestion(){
+    suggested=suggestProjectedWkid(view.extent);
+    suggestion.textContent=`Suggested: ${suggested.name} (${suggested.wkid}). ${suggested.local?'The current extent fits one UTM zone.':'No single standard UTM zone fits this view.'}`;
+  }
+  refresh.onclick=refreshSuggestion;
+  use.onclick=()=>{if(suggested)wkid.value=String(suggested.wkid);};
+  refreshSuggestion();
+  const run=make('calcite-button','Run tower job',pane);run.width='full';run.scale='s';
+  make('small',hasLines?'Runs the tower job, then generates sector lines automatically.':'Sector lines are not configured for this deployment.',pane);
+  const status=make('small',prerequisite,pane);status.setAttribute('role','status');
+  const diagnostics=jobErrorPanel(pane);
   const invalidator=e=>{
     if(!e.composedPath().some(x=>x.localName==='calcite-button'&&['Clear session','Try fictional example'].includes(x.textContent?.trim())))return;
     sessionGeneration++;
     clearedInput=window.__app['cdr-tower-import-coverage']?.getInputs?.();
-    diagnostics.clear();
-    status.textContent=prerequisite;
+    diagnostics.clear();status.textContent=prerequisite;
   };
-  const diagnostics=jobErrorPanel(pane);
-  const workspace=window.__app['cdr-workspace'];
   run.addEventListener('click',async()=>{
-    if(busy){status.textContent='Another tower job is in progress in this tab.';return;}
+    if(busy)return;
     const coverage=window.__app['cdr-tower-import-coverage'];
     const input=coverage?.getInputs?.();
     if(!input||input===clearedInput){status.textContent='Validate your tower CSV first.';return;}
     const wkidValue=outputWkid();
     if(!Number.isSafeInteger(wkidValue)||wkidValue<=0){status.textContent='Enter a projected output WKID.';await wkid.setFocus?.();return;}
-    const generation=sessionGeneration, revision=workspace.jobSnapshot().revision;
-    const unchanged=()=>pane.isConnected&&generation===sessionGeneration&&revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
-    if(!confirm('Send the validated tower table to the configured ArcGIS Enterprise service?')) return;
-    diagnostics.clear();
-    await finish(onStatus=>enterprise.run(input,wkidValue,onStatus),unchanged);
+    const generation=sessionGeneration, context={revision:workspace.jobSnapshot().revision};
+    context.unchanged=()=>pane.isConnected&&generation===sessionGeneration&&context.revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
+    if(!confirm(`Send the validated tower table to ArcGIS Enterprise${hasLines?' and use the resulting tower points to generate sector lines':''}?`))return;
+    await finish('sites',onStatus=>enterprise.run(input,wkidValue,onStatus),context);
   });
-  async function finish(operation,unchanged,retrying=false){
+  async function finish(kind,operation,context,retrying=false){
     if(busy)return;
-    if(retrying&&!unchanged()){diagnostics.clear();status.textContent='The case inputs changed. The old results will not be applied.';return;}
-    busy=true;run.loading=true;run.disabled=true;diagnostics.busy(true);
-    status.textContent=retrying?'Checking Portal sign-in and retrying result retrieval…':'Checking your Portal session and submitting…';
-    try {
-      const results=await operation(message=>status.textContent=message);
-      if(!unchanged()) {
-        diagnostics.clear();status.textContent='The job completed, but the tower inputs or session changed. The results were not applied.';return;
+    if(!context.unchanged()){diagnostics.clear();status.textContent='The case inputs changed. The old results will not be applied.';return;}
+    const progress=beginGpProgress();if(!progress){status.textContent='Another ArcGIS job is already running.';return;}
+    let tool=jobs[kind].name;
+    const update=message=>{status.textContent=message;progress.update(tool,message);};
+    diagnostics.clear();busy=true;run.loading=true;run.disabled=true;wkid.disabled=true;use.disabled=true;diagnostics.busy(true);
+    update(retrying?'Retrying result retrieval…':'Starting tower job…');
+    const apply=async()=>{
+      const results=await operation(update);
+      if(!context.unchanged()){status.textContent='The job completed, but the case inputs changed. Results were not applied.';return false;}
+      update('Adding results and zooming to their extent…');
+      workspace.applyJobResult(kind,results);
+      context.revision=workspace.jobSnapshot().revision;
+      const zoomed=await workspace.zoomToJobResults(kind);
+      if(!context.unchanged()){status.textContent='The case inputs changed.';return false;}
+      if(!zoomed)context.zoomFailed=true;
+      return true;
+    };
+    try{
+      if(!await apply())return;
+      if(kind==='sites'&&hasLines&&workspace.jobSnapshot().sets.sites?.features.length){
+        kind='lines';tool=jobs.lines.name;
+        update('Tower points and sectors added. Starting sector lines…');
+        const params=makeDerivedParameters(kind,workspace.jobSnapshot().sets);
+        operation=onStatus=>enterprise.runJob(kind,params,onStatus);
+        if(!await apply())return;
       }
-      workspace.applyTowerResult(results);
-      diagnostics.clear();status.textContent='Tower points and sectors added to the map.';
-    } catch(error) {
-      if(error?.diagnostic){status.textContent=error.message;diagnostics.show(error,jobs.sites.name,unchanged()?retry=>finish(retry,unchanged,true):null);}
-      else if(/^(Sign in to Portal|Enter an appropriate|Another ArcGIS job)/.test(error?.message||'')){status.textContent=error.message;}
-      else {status.textContent='Could not apply the tower results to the workspace.';diagnostics.show(error,jobs.sites.name);}
-    } finally {busy=false;run.loading=false;run.disabled=false;diagnostics.busy(false);}
+      status.textContent=kind==='lines'?'Tower points, sectors, and sector lines added to the map.':'Tower points and sectors added to the map.';
+      if(context.zoomFailed)status.textContent+=' Could not zoom to one or more results.';
+    }catch(error){
+      const prefix=kind==='lines'?'Tower results were added. Sector lines: ':'';
+      if(error?.diagnostic){status.textContent=prefix+error.message;diagnostics.show(error,tool,context.unchanged()?retry=>finish(kind,retry,context,true):null);}
+      else if(/^(Sign in to Portal|Enter an appropriate|Another ArcGIS job)/.test(error?.message||'')){status.textContent=prefix+error.message;}
+      else{status.textContent=prefix+'Could not apply the results to the workspace.';diagnostics.show(error,tool);}
+    }finally{progress.finish(tool,status.textContent);busy=false;run.loading=false;run.disabled=false;wkid.disabled=false;use.disabled=false;diagnostics.busy(false);}
   }
   const sidebar=document.querySelector('#panel-left');
   sidebar.addEventListener('click',invalidator,true);
