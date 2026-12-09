@@ -15,12 +15,18 @@ For a standalone fictional demo, leave the URLs and client ID blank. For an appr
 ## Run the tools
 
 1. **Sign in to Portal** before choosing files, since the sign-in redirect may reload the page.
-2. Under **Load towers**, select and validate a tower CSV. The output WKID defaults to Web Mercator (3857). **Refresh from map extent** suggests a WGS 84 UTM zone if the current extent fits one standard zone, otherwise it suggests Web Mercator. Select **Use suggested WKID** to apply it, or enter a different projected WKID. The app still reads tower CSV longitude and latitude as WGS 84 (4326).
+2. Under **Load towers**, select a tower CSV, then review the mappings and select **Validate tower inputs** in **Confirm spreadsheet columns**. This collapsible section also contains the output WKID controls. The output WKID defaults to Web Mercator (3857). **Refresh from map extent** suggests a WGS 84 UTM zone if the current extent fits one standard zone, otherwise it suggests Web Mercator. Select **Use suggested WKID** to apply it, or enter a different projected WKID. The app still reads tower CSV longitude and latitude as WGS 84 (4326).
 3. Click **Run tower job**. After it succeeds, the app uses the returned tower points to run **Generate Sector Lines** automatically if that tool is configured. No call data is required for this step.
 4. Under **Load call records**, select a call CSV, map its columns and click **Validate columns**, then **Run call matching**. Use the same combined cell IDs as the tower CSV and timestamps with an explicit UTC offset. The app retains the original call rows to review unmatched records and destination details.
 5. Under **Explore & print**, **Run track segments** and **Run 3D by time** use the matched call points. The time-enabled points are added to the 2D map, with heights available in **3D time view**.
 
 Jobs run one at a time in a tab. The status bar shows which tool is running, its job ID when available, and its progress. Successful jobs add all returned layers and zoom to their extent without manual JSON imports. Use fictional data for the first end-to-end Enterprise test. The app does not request hosted output feature services.
+
+## Manage CSV field mappings
+
+Open **Settings → CSV field mappings** to edit, duplicate, reset, or create profiles. Each profile has separate **Load towers** and **Call matching** mappings. Enter one possible CSV header per line, in priority order. The AT&T, T-Mobile, and Verizon starters are illustrative aliases—not verified export schemas. Customize them against the headers and field definitions supplied with your export.
+
+By default the app compares headers on upload and fills the matching columns from a suggested profile or falls back to the generic profile when there is no clear match. You can also choose a preferred profile separately for towers and calls. Review suggestions before validation. Profiles are saved in the current browser and do not store CSV rows or infer units, time zones, or coordinate systems.
 
 ## Add portal layers
 

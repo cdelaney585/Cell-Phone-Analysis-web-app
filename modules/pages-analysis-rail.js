@@ -1,5 +1,7 @@
 import { displayTimeChange, displayTimeLabel, refreshSystemTimeZone, setTimeZonePreference, supportedTimeZones, timeZonePreference } from './display-time.js';
 
+import { mountMappingSettings } from './field-mapping-settings.js';
+
 export function install(id) {
   const module=window.__prowork.module(id);
   const workspace=document.querySelector('#workspace');
@@ -32,6 +34,7 @@ export function install(id) {
   const appearance=document.createElement('div');
   const restoreThemeControl=window.__app['cdr-control-fixes']?.moveThemeControl(appearance);
   settings.append(appearance,label,select,help,active);
+  mountMappingSettings(settings);
   const syncSettings=()=>{
     select.value=timeZonePreference();
     active.textContent=`Displaying times in ${displayTimeLabel()}.`;

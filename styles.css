@@ -55,6 +55,23 @@ arcgis-map{width:100%;height:100%;display:block}
 .display-settings p{margin:0;color:var(--calcite-color-text-2);font-size:12px}
 .call-chart-heading{font-size:14px;margin:4px 0 0}
 .call-chart-note{margin:0;color:var(--calcite-color-text-2);font-size:12px}
+.tower-options{padding:8px;border:1px solid var(--calcite-color-border-2);border-radius:4px}
+.tower-options > summary{cursor:pointer;font-weight:600;padding:4px}
+.tower-options[open] > summary{margin-bottom:8px}
+.tower-options [data-tower-columns]:empty{display:none}
+.call-options fieldset{display:grid;gap:8px;min-inline-size:0;margin:0;padding:8px;border:1px solid var(--calcite-color-border-2);border-radius:4px}
+.call-options legend{font-weight:600}
+.call-options label{display:grid;gap:4px;font-size:13px}
+.call-options label:has(input[type=checkbox]){display:flex;align-items:flex-start}
+.call-options select,.call-options input[type=number]{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:4px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
+.call-options :is(summary,input,select):focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:1px}
+.mapping-fields{display:grid;gap:8px;min-width:0}
+.mapping-fields label{display:grid;gap:4px;font-size:13px}
+.mapping-fields :is(input,textarea,button){box-sizing:border-box;min-width:0;min-height:32px;padding:4px 8px;border:1px solid var(--calcite-color-border-1);background:var(--calcite-color-foreground-1);color:inherit;font:inherit}
+.mapping-fields textarea{width:100%;resize:vertical}
+.mapping-fields button{cursor:pointer}
+.mapping-fields :is(summary,input,textarea,button):focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:1px}
+.mapping-actions{display:flex;flex-wrap:wrap;gap:6px}
 .enterprise-job{display:grid;gap:6px;padding-block:4px}
 .call-chart-plot{width:100%;min-width:0;overflow-x:auto}
 .call-chart-plot arcgis-chart{display:block;width:100%;height:330px}

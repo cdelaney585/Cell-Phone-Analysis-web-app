@@ -1,3 +1,5 @@
+import { additionalIdTypes, callOptionParameters, optionalCallFields } from './call-options.js';
+
 export const DEFAULT_OUTPUT_WKID = 3857;
 
 export const jobs = Object.freeze({
@@ -8,19 +10,25 @@ export const jobs = Object.freeze({
   time:{url:'time3dTaskUrl', name:'Feature To 3D By Time', outputs:['out_feature_class']}
 });
 
-export function makeCallParameters(rows, sets) {
+export function makeCallParameters(rows, sets, options={}) {
   if (!rows?.length) throw Error('Validate a call CSV first.');
   if (rows.some(r=>!Number.isFinite(r.ts)||!r.cell||!r.sub||[r.cell,r.sub,r.dest||''].some(v=>v.length>255))) throw Error('Call rows need valid timestamps, cell and subscriber IDs, and text fields of up to 255 characters.');
   const field=(name,type,length)=>({name,alias:name,type,...(length?{length}:{})});
   const fields=[field('OBJECTID','esriFieldTypeOID'),field('SyntheticID','esriFieldTypeString',255),field('Subscriber','esriFieldTypeString',255),field('EventTime','esriFieldTypeDate',8)];
-  const hasDestination=rows.some(r=>r.dest);
-  const destination=field('Destination','esriFieldTypeString',255);
-  if(hasDestination)fields.push(destination);
+  const hasDestination=options.hasDestination??rows.some(r=>r.dest);
+  const p=callOptionParameters(options);
+  if(hasDestination){p.destination_field=field('Destination','esriFieldTypeString',255);fields.push(p.destination_field);}
+  for(const [key,name,,type] of optionalCallFields){
+    if(!options.columns?.[key])continue;
+    p[key]=field(name,`esriFieldType${type}`,8);fields.push(p[key]);
+  }
+  const additional=additionalIdTypes.filter(([type])=>options.ids?.[type]).map(([type])=>[type,field(`Extra_${type}`,'esriFieldTypeString',255)]);
+  if(additional.length){p.additional_id_fields=additional;fields.push(...additional.map(([,f])=>f));}
   return {
-    in_table:{objectIdFieldName:'OBJECTID',fields,features:rows.map((r,i)=>({attributes:{OBJECTID:i+1,SyntheticID:r.cell,Subscriber:r.sub,EventTime:r.ts,...(hasDestination?{Destination:r.dest||null}:{})}}))},
+    ...p,
+    in_table:{objectIdFieldName:'OBJECTID',fields,features:rows.map((r,i)=>({attributes:{OBJECTID:i+1,SyntheticID:r.cell,Subscriber:r.sub,EventTime:r.ts,...(hasDestination?{Destination:r.dest||null}:{}),...r.extra}}))},
     in_site_features:sets.sites,in_sector_features:sets.sector,
-    id_fields:[['UNIQUE_ID',fields[1]]],subscriber_field:fields[2],start_time_field:fields[3],convert_utc:false,
-    ...(hasDestination?{destination_field:destination}:{})
+    id_fields:[['UNIQUE_ID',fields[1]]],subscriber_field:fields[2],start_time_field:fields[3]
   };
 }
 

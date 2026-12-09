@@ -24,7 +24,7 @@ export function install(id,{enterprise}) {
     box.dataset.job=kind;
     const host=block.firstElementChild;
     const after=host.firstElementChild;
-    if(index<2)after.after(box);
+    if(index<2)(host.querySelector('[data-call-options]')||after).after(box);
     else if(kind==='tracks')host.prepend(box);
     else (host.querySelector('[data-job=tracks]')||host.firstElementChild).after(box);
     const button=add(box,'calcite-button',label);
@@ -40,7 +40,7 @@ export function install(id,{enterprise}) {
         status.textContent=prerequisite;return;
       }
       let params;
-      try {params=kind==='calls'?makeCallParameters(before.rows,sets):makeDerivedParameters(kind,sets);}
+      try {params=kind==='calls'?makeCallParameters(before.rows,sets,before.callOptions):makeDerivedParameters(kind,sets);}
       catch(error){status.textContent=error.message;return;}
       if(!confirm(`${label} sends the selected input records to the configured ArcGIS Enterprise service. Continue?`))return;
       diagnostics.clear();

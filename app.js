@@ -100,9 +100,10 @@ async function enableEnterprise() {
       let job,lastStatus,latestMessages=[];
       // The SDK encodes arrays of objects as GP multivalues, which turns each
       // GPValueTable row into a string. Send the complete table as JSON instead.
-      const submission=Array.isArray(parameters.id_fields)
-        ? {...parameters,id_fields:JSON.stringify(parameters.id_fields)}
-        : parameters;
+      const submission={...parameters};
+      for(const key of ['id_fields','additional_id_fields']) {
+        if(Array.isArray(submission[key]))submission[key]=JSON.stringify(submission[key]);
+      }
       try {job=await gp.submitJob(tasks[kind],submission);}
       catch(error) {
         throw new JobDiagnostic('No job ID was returned. Check ArcGIS Server before submitting again.',{

@@ -12,14 +12,16 @@ export async function install(id,{enterprise}) {
   let busy=false, sessionGeneration=0, clearedInput, suggested;
   function make(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;}
   const host=root.firstElementChild;
-  const pane=make('div',null,host);pane.className='enterprise-job';pane.dataset.job='sites';host.firstElementChild.after(pane);
+  const options=host.querySelector('.tower-options');
+  const settings=make('div',null,options);settings.className='enterprise-job';settings.dataset.towerWkid='';
+  const pane=make('div',null,host);pane.className='enterprise-job';pane.dataset.job='sites';options.after(pane);
   const prerequisite='Choose a tower CSV and validate its columns, then run.';
-  const label=make('calcite-label','Projected output coordinate system (WKID)',pane);
+  const label=make('calcite-label','Projected output coordinate system (WKID)',settings);
   const wkid=make('calcite-input-number',null,label);wkid.min='1';wkid.step='1';wkid.value=String(DEFAULT_OUTPUT_WKID);
   const outputWkid=()=>String(wkid.value??'').trim()===''?DEFAULT_OUTPUT_WKID:Number(wkid.value);
-  const refresh=make('calcite-button','Refresh from map extent',pane);refresh.scale='s';refresh.appearance='outline';
-  const suggestion=make('small',null,pane);suggestion.setAttribute('role','status');
-  const use=make('calcite-button','Use suggested WKID',pane);use.scale='s';use.appearance='outline';
+  const refresh=make('calcite-button','Refresh from map extent',settings);refresh.scale='s';refresh.appearance='outline';
+  const suggestion=make('small',null,settings);suggestion.setAttribute('role','status');
+  const use=make('calcite-button','Use suggested WKID',settings);use.scale='s';use.appearance='outline';
   function refreshSuggestion(){
     suggested=suggestProjectedWkid(view.extent);
     suggestion.textContent=`Suggested: ${suggested.name} (${suggested.wkid}). ${suggested.local?'The current extent fits one UTM zone.':'No single standard UTM zone fits this view.'}`;
@@ -41,9 +43,9 @@ export async function install(id,{enterprise}) {
     if(busy)return;
     const coverage=window.__app['cdr-tower-import-coverage'];
     const input=coverage?.getInputs?.();
-    if(!input||input===clearedInput){status.textContent='Validate your tower CSV first.';return;}
+    if(!input||input===clearedInput){status.textContent='Validate your tower CSV first.';if(options.querySelector('[data-tower-column-form]'))options.open=true;return;}
     const wkidValue=outputWkid();
-    if(!Number.isSafeInteger(wkidValue)||wkidValue<=0){status.textContent='Enter a projected output WKID.';await wkid.setFocus?.();return;}
+    if(!Number.isSafeInteger(wkidValue)||wkidValue<=0){status.textContent='Enter a projected output WKID.';options.open=true;await wkid.setFocus?.();return;}
     const generation=sessionGeneration, context={revision:workspace.jobSnapshot().revision};
     context.unchanged=()=>pane.isConnected&&generation===sessionGeneration&&context.revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
     if(!confirm(`Send the validated tower table to ArcGIS Enterprise${hasLines?' and use the resulting tower points to generate sector lines':''}?`))return;
@@ -88,6 +90,6 @@ export async function install(id,{enterprise}) {
   }
   const sidebar=document.querySelector('#panel-left');
   sidebar.addEventListener('click',invalidator,true);
-  m.onTeardown(()=>{pane.remove();sidebar.removeEventListener('click',invalidator,true);});
+  m.onTeardown(()=>{settings.remove();pane.remove();sidebar.removeEventListener('click',invalidator,true);});
   m.setController({outputWkid});
 }
