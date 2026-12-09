@@ -1,4 +1,4 @@
-import { builtinProfile, loadMappings, mappingFields, mappingProfiles, saveMappings } from './field-mappings.js';
+import { builtinProfile, loadMappings, mappingFields, mappingProfiles, profilePreparation, saveMappings } from './field-mappings.js';
 
 export function mountMappingSettings(parent){
   const add=(tag,text,host)=>{const el=document.createElement(tag);if(text)el.textContent=text;host.append(el);return el;};
@@ -62,6 +62,7 @@ export function mountMappingSettings(parent){
     editor.replaceChildren();
     buttons.replaceChildren();
     const name=labeled('Profile name','input',editor);name.value=draft.name;name.maxLength=80;
+    if(Object.hasOwn(profilePreparation,draft.id))add('p',profilePreparation[draft.id],editor).className='mapping-help';
     const controls={}, sections={}, switches={};
     const modes=add('div','',editor);modes.className='mapping-modes';modes.setAttribute('role','group');modes.setAttribute('aria-label','Tool field mappings');
     add('p','Enter one header per line, best match first. Leave a field blank to skip it.',editor).className='mapping-help';

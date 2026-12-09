@@ -69,7 +69,11 @@ async function enableEnterprise() {
   await refresh();
   document.querySelector('#deployment-label').textContent='ArcGIS Enterprise · Investigator sign-in required';
   let active=false;
-  const jobStatus=value=>/^esriJob[A-Za-z]+$/.test(value||'')?value:null;
+  const jobStatus=value=>{
+    if(/^esriJob[A-Za-z]+$/.test(value||''))return value;
+    const key=String(value??'').replace(/^job-/,'').toLowerCase();
+    return {submitted:'esriJobSubmitted',waiting:'esriJobWaiting',executing:'esriJobExecuting',succeeded:'esriJobSucceeded',failed:'esriJobFailed',cancelled:'esriJobCancelled',canceled:'esriJobCanceled','timed-out':'esriJobTimedOut',deleted:'esriJobDeleted'}[key]??null;
+  };
   async function exclusive(fn) {
     if (active) throw Error('Another ArcGIS job is already running in this tab.');
     active=true;
@@ -123,7 +127,8 @@ async function enableEnterprise() {
         await job.waitForJobCompletion({interval:3000,statusCallback:info=>{
           lastStatus=jobStatus(info.jobStatus)||lastStatus;
           latestMessages=[...new Set([...latestMessages,...arcgisMessages({messages:info.messages},redact)])].slice(-60);
-          onStatus(`Job ${job.jobId}: ${lastStatus||'processing'}`);
+          const stage={esriJobSubmitted:'Queued',esriJobWaiting:'Waiting for a server worker',esriJobExecuting:'Processing',esriJobSucceeded:'Processing complete'}[lastStatus]??'Checking job status';
+          onStatus(`${stage} · Job ${job.jobId}`);
         }});
       } catch(error) {
         let status=jobStatus(error?.jobInfo?.jobStatus??error?.details?.jobInfo?.jobStatus??error?.details?.raw?.jobStatus??error?.details?.jobStatus??error?.jobStatus) || lastStatus;

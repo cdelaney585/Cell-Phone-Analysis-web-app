@@ -92,20 +92,20 @@ export function install(id,{enterprise}) {
           diagnostics.clear();
           status.textContent='The job completed, but the case inputs changed. Results were not applied.';return;
         }
-        let count,zoomed,revision;
+        let count,zoomed,revision,sceneCount,sceneFailed;
         if(optionalRetry){
           workspace.applyOptionalCallOutputs(results);
           revision=workspace.jobSnapshot().revision;
         }else{
           const rendering=showJobOutput(workspace,kind,results,update);
           revision=workspace.jobSnapshot().revision;
-          ({count,zoomed}=await rendering);
+          ({count,zoomed,sceneCount,sceneFailed}=await rendering);
         }
         diagnostics.clear();
         if(revision!==workspace.jobSnapshot().revision){status.textContent='The case inputs changed while displaying results.';return;}
         const n=results.out_feature_class?.features.length??results.out_site_feature_class?.features.length??0;
-        status.textContent=!count?'Job finished. No mappable features were returned.':kind==='time'?`${n} time-enabled points added to the map. Choose Open 3D time view to see heights.`:kind==='calls'?`${n} matched call points. Review any unmatched CSV records in the summary. Output layers added to the map.`:`${n} output features added to the map.`;
-        if(count)status.textContent+=zoomed?' Zoomed to the output extent.':' Could not zoom to the output extent. Use Zoom to results to try again.';
+        status.textContent=!count?'Job finished. No mappable features were returned.':kind==='time'?(sceneFailed?`${n} time points are available in 2D. The 3D scene could not display them. Choose Open 3D time view to retry without rerunning the job.`:sceneCount?`${sceneCount} time points displayed in the 3D scene.`:'No time points are visible in the 3D scene.'):kind==='calls'?`${n} matched call points. Review any unmatched CSV records in the summary. Output layers added to the map.`:`${n} output features added to the map.`;
+        if(count&&kind!=='time')status.textContent+=zoomed?' Zoomed to the output extent.':' Could not zoom to the output extent. Use Zoom to results to try again.';
         const optionalWarning=results[optionalOutputDiagnostic];
         if(optionalRetry)status.textContent=optionalWarning?'Call matching results are still available.':'Optional call outputs retrieved. Any returned features were added to the map.';
         if(kind==='calls'&&results.out_timing_advance_bands){

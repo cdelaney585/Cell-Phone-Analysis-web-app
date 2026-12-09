@@ -26,7 +26,7 @@ export const mappingFields = {
   }
 };
 const base = Object.fromEntries(Object.entries(mappingFields).map(([kind,defs])=>[kind,Object.fromEntries(Object.entries(defs).map(([key,[,aliases]])=>[key,aliases]))]));
-// Historical CAST starter profiles are opt-in. They expect staged keys, not raw
+// Report-family starters are opt-in. They expect staged keys, not raw
 // carrier identifiers: the app cannot validate a carrier's join from headers alone.
 const stagedSites={id:['antenna_key'],site:[],sector:[],network:[],x:['longitude'],y:['latitude'],az:['azimuth_deg'],bw:['beamwidth_deg'],rad:['radius']};
 const stagedCalls={id:['first_antenna_key','antenna_key'],site:[],sector:[],network:[],sub:['subscriber_phone'],dest:['destination_phone'],time:['start_time'],duration_field:['duration_seconds'],end_time_field:['end_time'],extra_UNIQUE_ID:['last_antenna_key']};
@@ -38,7 +38,7 @@ const builtins = [
     az:['azimuth_deg','Sector_Orientation'],bw:['beamwidth_deg','Horizontal_Beamwidth']
   },{extra_UNIQUE_ID:[]}),
   starter('verizon','Verizon — legacy CDR with cell sites (2019)',{}, {
-    sub:['subscriber_phone','Mobile Directory Number'],duration_field:['duration_seconds','Seizure Duration']
+    time:['start_time','Seizure Dt Tm'],sub:['subscriber_phone','Mobile Directory Number','MDN'],duration_field:['duration_seconds','Seizure Duration']
   }),
   starter('tmobile','T-Mobile — legacy Mediation (2019)',{
     x:['longitude','Lon_decimal'],y:['latitude','Lat_decimal'],az:['azimuth_deg','Orientation'],bw:['beamwidth_deg','horiz_bw']
@@ -47,8 +47,37 @@ const builtins = [
   starter('sprint-legacy','Sprint — legacy voice (2019)',{az:['azimuth_deg','Azimuth']}, {
     duration_field:['duration_seconds','DURATION (SEC)']
   }),
-  starter('uscellular-legacy','U.S. Cellular — legacy voice (2019)',{az:['azimuth_deg','SECTOR AZIMUTH']},{extra_UNIQUE_ID:[]})
+  starter('uscellular-legacy','U.S. Cellular — legacy voice (2019)',{az:['azimuth_deg','SECTOR AZIMUTH']},{extra_UNIQUE_ID:[]}),
+  // Only add aliases whose meaning can be read directly. Split timestamps,
+  // carrier IDs, duration units and row roles are resolved before import.
+  starter('att-mobility-voice-2025','AT&T — mobility voice (2025 key; staged)',{}, {
+    dest:['destination_phone','Terminating Number'],extra_UNIQUE_ID:[]
+  }),
+  starter('tmobile-cdr-2023','T-Mobile — CDR with location (2023 guide; staged)',{}, {
+    dest:['destination_phone','Called Number']
+  }),
+  starter('sprint-cdma-2023','Sprint — legacy CDMA (2023 guide; staged)',{}, {
+    time:['start_time','Start Date'],end_time_field:['end_time','End Date'],dest:['destination_phone','Called Number']
+  }),
+  starter('uscellular-volte-2025','UScellular — VoLTE v4.1 (2025; staged)',{}, {
+    id:['last_associated_antenna_key','antenna_key'],dest:['destination_phone','Called Number'],extra_UNIQUE_ID:[]
+  }),
+  starter('uscellular-messaging-2025','UScellular — Messaging v4.1 (2025; staged)',{}, {
+    id:['antenna_key'],dest:['destination_phone','Called Number'],extra_UNIQUE_ID:[],duration_field:[],end_time_field:[]
+  }),
+  starter('verizon-volte-historical','Verizon — historical VoLTE (staged)',{}, {
+    sub:['subscriber_phone','MSISDN'],dest:['destination_phone','Called #'],extra_UNIQUE_ID:[]
+  })
 ];
+export const profilePreparation = Object.freeze({
+  'att-mobility-voice-2025':'Combine Conn. Date and Conn. Time (UTC) into start_time with Z. Resolve Cell Location against the dated lookup; its coordinates are tower locations. Verify ET units and keep transaction legs distinct.',
+  'tmobile-cdr-2023':'Combine Date and (UTC) Time into start_time with Z. Resolve first and last LTE site/sector or LAC/cell pairs against the dated lookup. Tower coordinates are not handset estimates.',
+  'sprint-cdma-2023':'Verify the time basis for Start Date and End Date, resolve Mobile Role, and stage duration_seconds. Decode First Cell and Last Cell only for the confirmed CDMA layout; preserve leading zeros.',
+  'uscellular-volte-2025':'Separate call-detail rows from signaling rows. Stage start_time with the documented offset and use last_associated_antenna_key for the reported last location, not an inferred first sector.',
+  'uscellular-messaging-2025':'Choose the documented message event time and stage start_time with its offset. Resolve a single sector only where location was reported. Do not infer voice duration.',
+  'verizon':'Confirm the time basis of Seizure Dt Tm and resolve site/face keys using the verified switch crosswalk.',
+  'verizon-volte-historical':'Stage the documented start time as start_time with an explicit offset. If using the GMT column, append Z during preparation. Do not import RTT records with this profile.'
+});
 const storageKey='cell-phone-analysis.field-mappings.v1';
 let memory;
 export const builtinProfile=id=>builtins.find(p=>p.id===id);

@@ -71,7 +71,21 @@ export async function readJobResults(kind,task,job,request,results={},outputs=jo
     if(f?.exceededTransferLimit)throw Error('ArcGIS exceeded the feature transfer limit. The truncated output was not added.');
     if(!Array.isArray(f?.features))throw Error('ArcGIS did not return an inline feature set for this output.');
     if(f.features.length&&!f.spatialReference)throw Error('ArcGIS returned features without a spatial reference.');
-    if(kind==='time'&&f.features.length&&(!f.hasZ||f.features.some(row=>!Number.isFinite(row.geometry?.z))))throw Error('ArcGIS did not return Z-enabled results.');
+    if(kind==='time'&&f.features.length){
+      // Some GP result serializers omit geometry Z even when returnZ is requested.
+      // This task also returns the computed height in its ZVALUE field.
+      const features=f.features.map(row=>{
+        const {x,y,z}=row.geometry??{};
+        const height=Number.isFinite(z)?z:row.attributes?.ZVALUE;
+        if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(height))
+          throw Error('ArcGIS returned a time point without valid coordinates or a finite height (geometry.z or ZVALUE).');
+        const start=row.attributes?.STARTTIME;
+        if(start==null||start===''||!Number.isFinite(Number(start)))
+          throw Error('ArcGIS returned a time point without a valid STARTTIME.');
+        return {...row,geometry:{...row.geometry,z:height}};
+      });
+      return {...f,hasZ:true,features};
+    }
     return f;
   }));
   const failed=[];

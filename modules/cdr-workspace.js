@@ -167,10 +167,59 @@ async function zoomToJobResults(...kinds){
   catch{return false;}
 }
 async function zoom(){const gs=['sector','sites','calls','callSectors','estimated','bands','lines','tracks','time'].flatMap(k=>layers[k].graphics.toArray()).filter(x=>x.attributes);if(!gs.length){announce('No map results to zoom to.');return}try{await view.goTo(gs,{animate:false})}catch(e){if(e.name!=='AbortError')throw e}}
-async function openScene(){const s=state.sets.time;if(!s?.features?.length)throw Error('Run 3D by time or try the fictional example.');dialog.open=true;if(!scene){const [Map,SceneView]=await $arcgis.import(['@arcgis/core/Map.js','@arcgis/core/views/SceneView.js']);if(dead)return;sceneMap=new Map({basemap:map.basemap.clone(),ground:'world-elevation'});scene=new SceneView({container:sceneBox,map:sceneMap,viewingMode:'global',environment:{atmosphereEnabled:false,starsEnabled:false}});for(const title of ['Time columns','3D call sequence','3D call records']){const l=new GraphicsLayer({title,elevationInfo:{mode:'relative-to-ground'}});sceneLayers.push(l);sceneMap.add(l)}await scene.when()}paintScene();const pts=sceneLayers[2].graphics.toArray();if(pts.length)await scene.goTo({target:pts,tilt:65},{animate:false})}
-function paintScene(){const s=state.sets.time;if(sceneLayers.length!==3)return;sceneLayers.forEach(l=>l.removeAll());if(!s)return;const [lo,hi]=windowInfo(), parsed=[];for(const f of s.features){const a=f.attributes,ts=Number(a.STARTTIME);if(ts<lo||ts>hi)continue;const p=g(s,f);if(!Number.isFinite(p.z))continue;const r=state.rows.find(r=>r.match&&r.oid===a.OBJECTID&&r.ts===ts);const at={Sector:a.UNIQUEID,Time:formatDisplayTime(ts),Seconds:p.z,Sequence:r?.order??'—'};const coords=[p.x,p.y,p.z];parsed.push({a,ts,p,coords});sceneLayers[0].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:p.spatialReference,paths:[[[p.x,p.y,0],coords]]},symbol:{type:'simple-line',color:[91,218,208,0.55],width:1}}));sceneLayers[2].add(new Graphic({geometry:p,attributes:at,popupTemplate:popup('Call in time',at),symbol:{type:'point-3d',symbolLayers:[{type:'icon',resource:{primitive:'circle'},size:10,material:{color:'#ffc575'}}]}}))}if(state.sets.tracks){const index=new Map(parsed.map(r=>[r.a.OBJECTID,r]));for(const f of state.sets.tracks.features){const a=f.attributes,r=index.get(a.oid_start),t=index.get(a.oid_end);if(!r||!t||r.ts!==a.d_start||t.ts!==a.d_end||String(r.a.SUBSCRIBER)!==String(a.group_id)||String(t.a.SUBSCRIBER)!==String(a.group_id))continue;sceneLayers[1].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:r.p.spatialReference,paths:[[r.coords,t.coords]]},symbol:{type:'simple-line',color:'#f8b355',width:2}}))}}zInfo.textContent=`${parsed.length} visible calls · 1 vertical unit = 1 second with the default GP settings`}
+let sceneOpening, sceneProjection, sceneSR;
+async function openScene(update=()=>{}){
+  if(!state.sets.time?.features?.length)throw Error('Run 3D by time or try the fictional example.');
+  if(sceneOpening)return sceneOpening;
+  dialog.open=true;
+  const loading=make('calcite-progress',null,dialog);loading.type='indeterminate';loading.label='Preparing the 3D time scene';sceneBox.before(loading);
+  zInfo.setAttribute('role','status');
+  const report=message=>{zInfo.textContent=message;update(message);};
+  sceneOpening=(async()=>{
+    try{
+      report('Opening the 3D scene…');
+      if(!scene){
+        const [Map,SceneView,SpatialReference,projection]=await $arcgis.import(['@arcgis/core/Map.js','@arcgis/core/views/SceneView.js','@arcgis/core/geometry/SpatialReference.js','@arcgis/core/geometry/operators/projectOperator.js']);
+        await projection.load();
+        if(dead)return 0;
+        sceneSR=new SpatialReference({wkid:4326});sceneProjection=projection;
+        // A flat ground keeps terrain from obscuring these analytical time heights.
+        sceneMap=new Map({basemap:map.basemap.clone()});
+        scene=new SceneView({container:sceneBox,map:sceneMap,viewingMode:'global',environment:{atmosphereEnabled:false,starsEnabled:false}});
+        for(const title of ['Time columns','3D call sequence','3D call records']){
+          const layer=new GraphicsLayer({title,elevationInfo:{mode:'absolute-height',offset:2,unit:'meters'}});
+          sceneLayers.push(layer);sceneMap.add(layer);
+        }
+        await scene.when();
+      }
+      if(dead)return 0;
+      report('Drawing time points and fitting the scene…');
+      paintScene();
+      const pts=sceneLayers[2].graphics.toArray();
+      await Promise.all(sceneLayers.map(layer=>scene.whenLayerView(layer)));
+      if(pts.length&&dialog.open)await scene.goTo({target:pts,tilt:65},{animate:false});
+      return pts.length;
+    }catch(error){
+      report('The 3D scene could not display the result. Close this dialog and use Open 3D time view to retry.');
+      scene?.destroy();scene=sceneMap=null;sceneLayers=[];
+      throw error;
+    }finally{loading.remove();}
+  })();
+  try{return await sceneOpening;}finally{sceneOpening=null;}
+}
+function scenePoint(set,f){
+  const point=g(set,f),height=point.z;
+  if(point.spatialReference.isWGS84)return point;
+  // Time heights are not real elevation: project only XY, then restore the height.
+  const xy=point.clone();xy.z=undefined;
+  const projected=sceneProjection.execute(xy,sceneSR);
+  if(!projected)throw Error('Could not project the time points for the 3D scene.');
+  projected.z=height;
+  return projected;
+}
+function paintScene(){const s=state.sets.time;if(sceneLayers.length!==3)return;sceneLayers.forEach(l=>l.removeAll());if(!s)return;const [lo,hi]=windowInfo(), parsed=[];for(const f of s.features){const a=f.attributes,ts=Number(a.STARTTIME);if(ts<lo||ts>hi)continue;const p=scenePoint(s,f);if(!Number.isFinite(p.z)||!Number.isFinite(ts))continue;const r=state.rows.find(r=>r.match&&r.oid===a.OBJECTID&&r.ts===ts);const at={Sector:a.UNIQUEID,Time:formatDisplayTime(ts),Seconds:p.z,Sequence:r?.order??'—'};const coords=[p.x,p.y,p.z];parsed.push({a,ts,p,coords});sceneLayers[0].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:p.spatialReference,paths:[[[p.x,p.y,0],coords]]},symbol:{type:'line-3d',symbolLayers:[{type:'line',size:2,material:{color:'#5bdad0'}}]}}));sceneLayers[2].add(new Graphic({geometry:p,attributes:at,popupTemplate:popup('Call in time',at),symbol:{type:'simple-marker',style:'circle',size:11,color:'#ffc575',outline:{color:'#29221b',width:1}}}))}if(state.sets.tracks){const index=new Map(parsed.map(r=>[r.a.OBJECTID,r]));for(const f of state.sets.tracks.features){const a=f.attributes,r=index.get(a.oid_start),t=index.get(a.oid_end);if(!r||!t||r.ts!==a.d_start||t.ts!==a.d_end||String(r.a.SUBSCRIBER)!==String(a.group_id)||String(t.a.SUBSCRIBER)!==String(a.group_id))continue;sceneLayers[1].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:r.p.spatialReference,paths:[[r.coords,t.coords]]},symbol:{type:'simple-line',color:'#f8b355',width:2}}))}}zInfo.textContent=`${parsed.length} visible calls · 1 vertical unit = 1 second with the default GP settings`}
 async function printReport(){if(!state.rows.length&&!layers.sites.graphics.length)throw Error('Load data before printing.');const [lo,hi]=windowInfo();const records=state.rows.filter(r=>r.ts>=lo&&r.ts<=hi);const image=await view.takeScreenshot({format:'png',width:1400});const frame=make('iframe',null,document.body);frame.style.cssText='width:0;height:0;border:0;position:fixed';const doc=frame.contentDocument;doc.title='Cell Phone Analysis — case review';const bd=doc.body;bd.style.cssText='font:12px system-ui;color:#111;margin:22px';make('h1','Cell Phone Analysis',bd);make('p',`${state.demo?'Fictional example · ':''}Time zone: ${displayTimeZone()} · ${records.length?`${formatDisplayTime(lo)} – ${formatDisplayTime(hi)} · ${records.length} calls`:'No calls in range'}`,bd);make('p','Tower associations are not precise device locations. Connecting lines show order only, not travel routes.',bd);const img=make('img',null,bd);img.alt='Current 2D map with visible layers and annotations';img.style.width='100%';img.src=image.dataUrl;const attribution=[...document.querySelectorAll('.esri-attribution__sources')].map(x=>x.textContent.trim()).filter(Boolean).join(' · ');if(attribution)make('p',attribution,bd);table(bd,['#','Time','Sector','Subscriber','Destination','Status'],records.map(recordRow));await img.decode();frame.contentWindow.addEventListener('afterprint',()=>frame.remove(),{once:true});frame.contentWindow.focus();frame.contentWindow.print()}
 function demo(){resetCallForm();const t0=Date.UTC(2026,0,15,12),sr={wkid:4326};const towers=[['LAB-A',-117.80,34.20],['LAB-B',-117.70,34.25]];const sites=[],sector=[],lines=[];const pt=(x,y)=>({x,y});for(const [name,x,y] of towers)for(const [suffix,angle] of [['N',30],['S',180]]){const a={OBJECTID:sites.length+1,UNIQUEID:`${name}-${suffix}`,SITEX:x,SITEY:y,AZIMUTH:angle};const edge=h=>[x+0.036*Math.sin(h*Math.PI/180),y+0.03*Math.cos(h*Math.PI/180)];sites.push({attributes:a,geometry:pt(x,y)});const rim=Array.from({length:13},(_,i)=>edge(angle-38+i*76/12));sector.push({attributes:a,geometry:{rings:[[[x,y],...rim,[x,y]]]}});for(const e of [rim[0],rim.at(-1)])lines.push({attributes:a,geometry:{paths:[[[x,y],e]]}})}const raw=[['LAB-A-N',0,'555-0111'],['LAB-B-S',60,'555-0122'],['LAB-UNKNOWN',105,'555-0111'],['LAB-A-S',180,'555-0111'],['LAB-B-N',300,'555-0133']];state.files={};state.demo=true;state.dataRows=raw.map(([cell,sec,dest])=>({cell,ts:t0+sec*1000,sub:'555-0101',dest}));const calls=[],callSectors=[],time=[],tracks=[];for(const r of state.dataRows){const j=sites.findIndex(x=>x.attributes.UNIQUEID===r.cell);if(j<0)continue;const a={...sites[j].attributes,OBJECTID:calls.length+1,SUBSCRIBER:r.sub,STARTTIME:r.ts};const g=sites[j].geometry;calls.push({attributes:a,geometry:g});callSectors.push({attributes:a,geometry:sector[j].geometry});time.push({attributes:a,geometry:{...g,z:(r.ts-t0)/1000}});if(calls.length>1){const prev=calls.at(-2);tracks.push({attributes:{d_start:prev.attributes.STARTTIME,d_end:r.ts,oid_start:prev.attributes.OBJECTID,oid_end:a.OBJECTID,group_id:r.sub},geometry:{paths:[[[prev.geometry.x,prev.geometry.y],[g.x,g.y]]]}})}}const f=features=>({spatialReference:sr,features});state.sets={sites:f(sites),sector:f(sector),calls:f(calls),callSectors:f(callSectors),lines:f(lines),time:{...f(time),hasZ:true},tracks:f(tracks)};layers.notes.removeAll();rebuild();zoom();announce('Fictional example loaded · 5 calls, 4 matched. Example geometry is illustrative, not live GP output.')}
 const timeChanged=()=>{window.__app['cdr-local-workspace']?.close();if(scene&&dialog.open)scene.closePopup();paint();};window.addEventListener(displayTimeChange,timeChanged);
-mod.onTeardown(()=>{window.removeEventListener(displayTimeChange,timeChanged);dead=true;clearChart?.();off?.remove();if(scene)scene.destroy();for(const l of Object.values(layers)){map.remove(l);delete window.__esriLayers[l.title]}left.remove();right.remove();foot.remove()});mod.setController({demo,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});rebuild();
+mod.onTeardown(()=>{window.removeEventListener(displayTimeChange,timeChanged);dead=true;clearChart?.();off?.remove();if(scene)scene.destroy();for(const l of Object.values(layers)){map.remove(l);delete window.__esriLayers[l.title]}left.remove();right.remove();foot.remove()});mod.setController({demo,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,sceneGraphics:Object.fromEntries(sceneLayers.map(l=>[l.title,l.graphics.length])),graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});rebuild();
 }

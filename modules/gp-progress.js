@@ -3,6 +3,10 @@ export async function showJobOutput(workspace,kind,results,update,fitKinds=[kind
   workspace.applyJobResult(kind,results);
   const count=workspace.jobGeometryCount(kind);
   if(!count)return {count,zoomed:false};
+  if(kind==='time'){
+    try{return {count,sceneCount:await workspace.openScene(update)};}
+    catch{return {count,sceneFailed:true};}
+  }
   update('Zooming to the output extent…');
   return {count,zoomed:await workspace.zoomToJobResults(...fitKinds)};
 }
