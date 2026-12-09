@@ -97,7 +97,33 @@ arcgis-map{width:100%;height:100%;display:block}
 .mapping-table thead th:first-child{width:32%}
 .mapping-table textarea{display:block}
 .mapping-dialog button,.mapping-launch{padding:6px 10px;min-height:32px;color:inherit;font:inherit;background:var(--calcite-color-foreground-2);border:1px solid var(--calcite-color-border-1);border-radius:4px;cursor:pointer}
-.mapping-dialog-footer button:first-child{background:var(--calcite-color-brand);color:var(--calcite-color-text-inverse)}
+.mapping-dialog button.mapping-primary{background:var(--calcite-color-brand);color:var(--calcite-color-text-inverse);border-color:var(--calcite-color-brand);font-weight:650}
+.mapping-launch{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;background:var(--calcite-color-foreground-1);border-radius:8px}
+.mapping-launch span{display:grid;gap:2px}
+.mapping-launch small,.mapping-help,.mapping-defaults p{color:var(--calcite-color-text-2)}
+.mapping-launch calcite-icon:first-child{box-sizing:content-box;padding:8px;border-radius:6px;background:var(--calcite-color-foreground-2);color:var(--calcite-color-brand)}
+.mapping-launch:hover,.mapping-dialog button:not(.mapping-primary):hover{border-color:var(--calcite-color-brand)}
+.mapping-dialog::backdrop{background:#08101aba}
+.mapping-dialog-frame > header{align-items:center;padding:16px 20px;background:var(--calcite-color-foreground-2)}
+.mapping-dialog h2{font-size:clamp(19px,3vw,24px);line-height:1.2}
+.mapping-eyebrow{display:block;font-size:10px;font-weight:750;letter-spacing:.13em;color:var(--calcite-color-brand);margin-bottom:5px}
+.mapping-profile-bar{display:flex;align-items:end;flex-wrap:wrap;gap:10px;padding:12px;background:var(--calcite-color-foreground-2);border-radius:8px}
+.mapping-profile-bar label{flex:1 1 200px}
+.mapping-defaults{padding:8px 12px;border-bottom:1px solid var(--calcite-color-border-2)}
+.mapping-defaults summary{cursor:pointer;font-weight:600}
+.mapping-defaults .mapping-selectors{margin-top:10px}
+.mapping-defaults p,.mapping-help{font-size:12px;margin:0}
+.mapping-defaults p{margin-top:8px}
+.mapping-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:var(--calcite-color-foreground-2);border-radius:8px}
+.mapping-modes button{background:transparent;border-color:transparent;font-weight:600}
+.mapping-modes button[aria-pressed="true"]{background:var(--calcite-color-foreground-1);border-color:var(--calcite-color-border-2);box-shadow:inset 0 -2px var(--calcite-color-brand)}
+.mapping-table-wrap{border:1px solid var(--calcite-color-border-2);border-radius:8px;overflow:hidden}
+.mapping-table tbody tr:nth-child(even){background:var(--calcite-color-foreground-2)}
+.mapping-table tr:last-child > *{border-bottom:0}
+.mapping-table th,.mapping-table td{padding:8px 10px}
+.mapping-table textarea{border-radius:4px}
+.mapping-dialog-footer{background:var(--calcite-color-foreground-2)}
+@media(max-width:520px){.mapping-dialog-frame > header,.mapping-dialog-body,.mapping-dialog-footer{padding-inline:12px}.mapping-table th,.mapping-table td{padding:6px}.mapping-table thead th:first-child{width:37%}}
 .mapping-dialog :is(button,select):focus-visible,.mapping-launch:focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:2px}
 .mapping-dialog select{width:100%;min-height:32px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1)}
 .enterprise-job{display:grid;gap:6px;padding-block:4px}

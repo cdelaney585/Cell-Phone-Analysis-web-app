@@ -23,13 +23,13 @@ export const distanceUnits = [
 const radioUnits = ['3G','4G LTE','5G'];
 const bandTypes = [...radioUnits,'Custom'];
 const standardUnits = distanceUnits.map(([label])=>label);
-export function readOptionalCallValues(record, row, {columns={},ids={},inputTimeZone}={}) {
+export function readOptionalCallValues(record, row, {columns={},ids={},inputTimeZone,timestampOptions}={}) {
   const extra={};
   for(const [key,name,label,type] of optionalCallFields){
     if(!columns[key])continue;
     const raw=record[columns[key]];
     if(!raw){extra[name]=null;continue;}
-    const value=type==='Date'?parseInputDateTime(raw,inputTimeZone):Number(raw);
+    const value=type==='Date'?parseInputDateTime(raw,inputTimeZone,timestampOptions):Number(raw);
     if(type==='Date'&&!Number.isFinite(value))throw Error(`CSV row ${row}: invalid or ambiguous ${label.toLowerCase()}. ${inputDateTimeHint}`);
     if(!Number.isFinite(value)||(/duration|timing_distance/.test(key)&&value<0)){
       const expected=/duration|timing_distance/.test(key)?'a nonnegative number':'a number';
@@ -93,7 +93,8 @@ export function buildCallOptions(parent, headers, defaults={}) {
   const column=(group,label,key)=>select(group,label,[['','Not used'],...headers.map(h=>[h,h])],defaults[key]||'');
   const idGroup=group('Additional cell-sector IDs','These columns are separate from the primary cell ID used to match the tower records.');
   const ids=Object.fromEntries(additionalIdTypes.map(([key,label])=>[key,column(idGroup,label,`extra_${key}`)]));
-  const time=group('Call timing');
+  const time=group('Call timing','Offset-free timestamps use the app time zone. Repeated clock times use the first occurrence; skipped times move forward by the clock change. An explicit offset overrides both.');
+  const dateOrder=select(time,'Numeric date order',[['','Auto-detect from the CSV'],['mdy','Month / Day / Year'],['dmy','Day / Month / Year']]);
   const coords=group('Provider-estimated location','Use the coordinate system of the CSV values, not the map.');
   const timing=group('Timing advance');
   const sections=[time,time,coords,coords,timing,timing];
@@ -121,5 +122,5 @@ export function buildCallOptions(parent, headers, defaults={}) {
   parent.addEventListener('change',sync);
   sync();
   const values=controls=>Object.fromEntries(Object.entries(controls).map(([key,el])=>[key,el.value]));
-  return ()=>({columns:values(columns),ids:values(ids),convertUtc:utc.checked,wkid:wkid.value,unit:unit.value,band:band.value,width:width.value,widthUnit:widthUnit.value});
+  return ()=>({columns:values(columns),ids:values(ids),dateOrder:dateOrder.value,convertUtc:utc.checked,wkid:wkid.value,unit:unit.value,band:band.value,width:width.value,widthUnit:widthUnit.value});
 }

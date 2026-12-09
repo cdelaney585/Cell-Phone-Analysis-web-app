@@ -30,14 +30,36 @@ export function displayWeekdayHour(ms){
   return {weekday,hour};
 }
 const wallFormatters=new Map();
-// Read an ISO wall-clock timestamp in the configured zone, never the browser's
-// implicit Date.parse zone. Require an explicit offset for skipped/repeated times.
-export function parseInputDateTime(raw,zone=displayTimeZone()){
-  const value=String(raw??'').trim();
-  const m=/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i.exec(value);
+const numericDate=/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})(?=\s|T)/i;
+export function inferInputDateOrder(rows,fields){
+  let monthFirst=false, dayFirst=false;
+  for(const row of rows)for(const field of fields){
+    const m=numericDate.exec(String(row[field]??'').trim());
+    if(!m)continue;
+    if(+m[1]>12&&+m[1]<=31&&+m[2]>=1&&+m[2]<=12)dayFirst=true;
+    if(+m[2]>12&&+m[2]<=31&&+m[1]>=1&&+m[1]<=12)monthFirst=true;
+  }
+  return monthFirst===dayFirst?'':monthFirst?'mdy':'dmy';
+}
+// Read a wall-clock timestamp in the selected zone without browser locale guessing.
+export function parseInputDateTime(raw,zone=displayTimeZone(),{dateOrder='',onAdjustment}={}){
+  let value=String(raw??'').trim();
+  const numeric=numericDate.exec(value);
+  if(numeric){
+    const [,a,b,year]=numeric;
+    const order=dateOrder||(+a>12&&+b<=12?'dmy':+b>12&&+a<=12||+a===+b?'mdy':'');
+    if(!order)return NaN;
+    if(+a<=12&&+b<=12&&+a!==+b)onAdjustment?.('date-order');
+    const [month,day]=order==='dmy'?[b,a]:[a,b];
+    value=`${year}-${month}-${day}${value.slice(numeric[0].length)}`;
+  }
+  const m=/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T\s]+(\d{1,2}):(\d{2})(?::(\d{2})(\.\d+)?)?(?:\s*(AM|PM))?\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?$/i.exec(value);
   if(!m)return NaN;
-  const [,year,month,day,hour,minute,second='00',fraction='',offset]=m;
-  const iso=`${year}-${month}-${day}T${hour}:${minute}:${second}.${fraction.slice(1).padEnd(3,'0').slice(0,3)}`;
+  const [,year,month,day,h,minute,second='00',fraction='',meridiem,explicit]=m;
+  if(meridiem&&(+h<1||+h>12))return NaN;
+  const hour=String(meridiem?+h%12+(meridiem.toUpperCase()==='PM'?12:0):+h).padStart(2,'0');
+  const offset=explicit&&/^(UTC|GMT)$/i.test(explicit)?'Z':explicit;
+  const iso=`${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}T${hour}:${minute}:${second}.${fraction.slice(1).padEnd(3,'0').slice(0,3)}`;
   const wall=Date.parse(`${iso}Z`);
   if(!Number.isFinite(wall)||new Date(wall).toISOString().slice(0,-1)!==iso)return NaN;
   if(offset)return Date.parse(`${iso}${offset}`);
@@ -55,9 +77,23 @@ export function parseInputDateTime(raw,zone=displayTimeZone()){
   const span=36*3600000;
   const offsets=new Set([offsetAt(wall-span),offsetAt(wall),offsetAt(wall+span)]);
   const matches=[...offsets].filter(offset=>Number.isFinite(offset)&&offsetAt(wall-offset)===offset);
-  return matches.length===1?wall-matches[0]:NaN;
+  if(matches.length===1)return wall-matches[0];
+  if(matches.length>1&&onAdjustment){
+    onAdjustment('repeated');
+    return wall-Math.max(...matches);
+  }
+  // For an offset increase, interpret using the previous offset. This moves a
+  // nonexistent wall time forward by exactly the size of the clock change.
+  if(onAdjustment){
+    const before=offsetAt(wall-span),after=offsetAt(wall+span);
+    if(after>before&&offsetAt(wall-before)===after&&offsetAt(wall-after)===before){
+      onAdjustment('skipped');
+      return wall-before;
+    }
+  }
+  return NaN;
 }
-export const inputDateTimeHint='Use YYYY-MM-DD HH:mm[:ss]. Include a UTC offset for times that are skipped or repeated when clocks change.';
+export const inputDateTimeHint='Check the mapped column and date. For numeric dates, choose Month/Day or Day/Month under Call timing, or use YYYY-MM-DD HH:mm:ss.';
 export const displayTimeChange='cdr-display-time-change';
 export function setTimeZonePreference(value){
   if(value!=='system'&&!validZone(value))return false;

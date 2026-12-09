@@ -6,8 +6,14 @@ export function mountMappingSettings(parent){
     const el=add(tag,'',add('label',label,host));el.setAttribute('aria-label',label);return el;
   };
   const button=(label,host)=>{const el=add('button',label,host);el.type='button';return el;};
-  const launch=button('CSV field mappings',parent);
+  const icon=(name,host)=>{const el=add('calcite-icon','',host);el.setAttribute('icon',name);el.setAttribute('scale','s');el.setAttribute('aria-hidden','true');return el;};
+  const launch=button('',parent);
   launch.className='mapping-launch';
+  icon('table',launch);
+  const launchText=add('span','',launch);
+  add('strong','CSV field mappings',launchText);
+  add('small','Manage header profiles',launchText);
+  icon('chevron-right',launch);
   launch.setAttribute('aria-haspopup','dialog');
   launch.setAttribute('aria-controls','csv-mapping-dialog');
   const root=add('dialog','',document.body);
@@ -15,20 +21,27 @@ export function mountMappingSettings(parent){
   root.setAttribute('aria-labelledby','csv-mapping-heading');
   const frame=add('div','',root);frame.className='mapping-dialog-frame';
   const header=add('header','',frame);
-  const heading=add('h2','CSV field mappings',header);heading.id='csv-mapping-heading';
+  const titleBlock=add('div','',header);
+  add('span','IMPORT SETTINGS',titleBlock).className='mapping-eyebrow';
+  const heading=add('h2','CSV field mappings',titleBlock);heading.id='csv-mapping-heading';
+  add('p','Match spreadsheet headers to the fields each tool uses.',titleBlock);
   const close=button('Close',header);close.autofocus=true;
   launch.onclick=()=>root.showModal();
   close.onclick=()=>root.close();
   root.onclose=()=>launch.focus();
   const body=add('div','',frame);body.className='mapping-fields mapping-dialog-body';
-  add('p','Profiles map CSV headers, not values or units. Starter profiles are examples, not verified carrier schemas. Saved settings apply to the next CSV you load.',body);
   let state=loadMappings();
-  const selectors=add('div','',body);selectors.className='mapping-selectors';
-  const preferred={sites:labeled('Tower CSV profile','select',selectors),calls:labeled('Call CSV profile','select',selectors)};
-  const picker=labeled('Profile to edit','select',selectors);
-  const actions=add('div','',body);actions.className='mapping-actions';
+  const profileBar=add('section','',body);profileBar.className='mapping-profile-bar';
+  const picker=labeled('Profile to edit','select',profileBar);
+  const actions=add('div','',profileBar);actions.className='mapping-actions';
   const create=button('New profile',actions), copy=button('Duplicate profile',actions);
+  const defaultsPanel=add('details','',body);defaultsPanel.className='mapping-defaults';
+  add('summary','Default profiles for new uploads',defaultsPanel);
+  const selectors=add('div','',defaultsPanel);selectors.className='mapping-selectors';
+  const preferred={sites:labeled('Tower CSV profile','select',selectors),calls:labeled('Call CSV profile','select',selectors)};
+  add('p','These preferences apply to the next CSV you load.',defaultsPanel);
   const editor=add('div','',body);editor.className='mapping-fields';
+  let activeKind='sites';
   const footer=add('footer','',frame);footer.className='mapping-dialog-footer';
   const buttons=add('div','',footer);buttons.className='mapping-actions';
   const status=add('p','',footer);status.setAttribute('role','status');
@@ -49,11 +62,19 @@ export function mountMappingSettings(parent){
     editor.replaceChildren();
     buttons.replaceChildren();
     const name=labeled('Profile name','input',editor);name.value=draft.name;name.maxLength=80;
-    add('p','Enter one possible CSV header per line, in priority order. Leave a mapping blank to disable it.',editor);
-    const controls={};
+    const controls={}, sections={}, switches={};
+    const modes=add('div','',editor);modes.className='mapping-modes';modes.setAttribute('role','group');modes.setAttribute('aria-label','Tool field mappings');
+    add('p','Enter one header per line, best match first. Leave a field blank to skip it.',editor).className='mapping-help';
+    const selectKind=kind=>{
+      activeKind=kind;
+      for(const key of Object.keys(sections)){
+        sections[key].hidden=key!==kind;
+        switches[key].setAttribute('aria-pressed',String(key===kind));
+      }
+    };
     for(const [kind,title] of [['sites','Load towers'],['calls','Call matching']]){
-      const group=add('details','',editor);group.className='tower-options';group.open=kind==='sites';
-      add('summary',title,group);
+      const group=sections[kind]=add('div','',editor);group.className='mapping-table-wrap';group.id=`mapping-table-${kind}`;
+      const mode=switches[kind]=button(title,modes);mode.setAttribute('aria-controls',group.id);mode.onclick=()=>selectKind(kind);
       const table=add('table','',group);table.className='mapping-table';table.setAttribute('aria-label',`${title} field mappings`);
       const headings=add('tr','',table.createTHead());
       for(const caption of ['App field','Accepted CSV headers (in priority order)'])add('th',caption,headings).scope='col';
@@ -67,7 +88,9 @@ export function mountMappingSettings(parent){
         el.value=(draft.maps[kind]?.[key]||[]).join('\n');el.rows=2;el.maxLength=2000;controls[kind][key]=el;
       }
     }
+    selectKind(activeKind);
     const save=button('Save profile',buttons), cancel=button('Discard changes',buttons);
+    save.className='mapping-primary';
     const defaults=builtinProfile(draft.id);
     const remove=snapshot?button(defaults?'Reset to starter defaults':'Delete profile',buttons):null;
     editor.oninput=()=>{dirty=true;};
