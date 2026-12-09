@@ -54,6 +54,12 @@ export function jobOutputNames(kind, parameters) {
   return keys;
 }
 
+export const optionalOutputDiagnostic=Symbol('optional output diagnostic');
+export const callOptionalOutputLabels=Object.freeze({
+  out_call_points:'provider-estimated call locations',
+  out_timing_advance_bands:'timing advance bands'
+});
+
 export async function readJobResults(kind,task,job,request,results={},outputs=jobs[kind].outputs) {
   const keys=outputs.filter(key=>!Object.hasOwn(results,key));
   const responses=await Promise.allSettled(keys.map(async key=>{
@@ -62,7 +68,9 @@ export async function readJobResults(kind,task,job,request,results={},outputs=jo
     });
     if(data?.error)throw data.error;
     const f=data?.value;
-    if(!Array.isArray(f?.features)||f.exceededTransferLimit||(f.features.length&&!f.spatialReference))throw Error('ArcGIS returned missing or incomplete feature results.');
+    if(f?.exceededTransferLimit)throw Error('ArcGIS exceeded the feature transfer limit. The truncated output was not added.');
+    if(!Array.isArray(f?.features))throw Error('ArcGIS did not return an inline feature set for this output.');
+    if(f.features.length&&!f.spatialReference)throw Error('ArcGIS returned features without a spatial reference.');
     if(kind==='time'&&f.features.length&&(!f.hasZ||f.features.some(row=>!Number.isFinite(row.geometry?.z))))throw Error('ArcGIS did not return Z-enabled results.');
     return f;
   }));

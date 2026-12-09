@@ -1,7 +1,7 @@
 import { jobErrorPanel } from './job-diagnostics.js';
 import { markMissing } from './missing-parameters.js';
 import { beginGpProgress, showJobOutput } from './gp-progress.js';
-import { jobs } from './gp-workflow.js';
+import { jobs, optionalOutputDiagnostic } from './gp-workflow.js';
 import { makeCallParameters, makeDerivedParameters } from './gp-workflow.js';
 
 export function install(id,{enterprise}) {
@@ -77,7 +77,7 @@ export function install(id,{enterprise}) {
       diagnostics.clear();
       await finish(statusUpdate=>enterprise.runJob(kind,params,statusUpdate),before);
     };
-    async function finish(operation,before,retrying=false){
+    async function finish(operation,before,retrying=false,optionalRetry=false){
       if(button.loading)return;
       const unchanged=()=>box.isConnected&&workspace.jobSnapshot().revision===before.revision;
       if(!unchanged()){diagnostics.clear();status.textContent='The case inputs changed. The old results will not be applied.';return;}
@@ -92,14 +92,30 @@ export function install(id,{enterprise}) {
           diagnostics.clear();
           status.textContent='The job completed, but the case inputs changed. Results were not applied.';return;
         }
-        const rendering=showJobOutput(workspace,kind,results,update);
-        const revision=workspace.jobSnapshot().revision;
-        const {count,zoomed}=await rendering;
+        let count,zoomed,revision;
+        if(optionalRetry){
+          workspace.applyOptionalCallOutputs(results);
+          revision=workspace.jobSnapshot().revision;
+        }else{
+          const rendering=showJobOutput(workspace,kind,results,update);
+          revision=workspace.jobSnapshot().revision;
+          ({count,zoomed}=await rendering);
+        }
         diagnostics.clear();
         if(revision!==workspace.jobSnapshot().revision){status.textContent='The case inputs changed while displaying results.';return;}
         const n=results.out_feature_class?.features.length??results.out_site_feature_class?.features.length??0;
         status.textContent=!count?'Job finished. No mappable features were returned.':kind==='time'?`${n} time-enabled points added to the map. Choose Open 3D time view to see heights.`:kind==='calls'?`${n} matched call points. Review any unmatched CSV records in the summary. Output layers added to the map.`:`${n} output features added to the map.`;
         if(count)status.textContent+=zoomed?' Zoomed to the output extent.':' Could not zoom to the output extent. Use Zoom to results to try again.';
+        const optionalWarning=results[optionalOutputDiagnostic];
+        if(optionalRetry)status.textContent=optionalWarning?'Call matching results are still available.':'Optional call outputs retrieved. Any returned features were added to the map.';
+        if(kind==='calls'&&results.out_timing_advance_bands){
+          const bands=workspace.jobGeometryCount('bands');
+          status.textContent+=bands?` ${bands.toLocaleString()} timing advance ${bands===1?'band':'bands'} added to the map.`:' ArcGIS returned no mappable timing advance bands.';
+        }
+        if(optionalWarning){
+          status.textContent+=` ${optionalWarning.message}`;
+          diagnostics.show(optionalWarning,jobs[kind].name,retry=>finish(retry,{revision},true,true));
+        }
       } catch(error) {
         if(error?.diagnostic){status.textContent=error.message;diagnostics.show(error,jobs[kind].name,unchanged()?retry=>finish(retry,before,true):null);}
         else if(/^(Another ArcGIS job|Sign in to Portal|This tool is)/.test(error?.message||'')){status.textContent=error.message;}

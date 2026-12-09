@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { DEFAULT_OUTPUT_WKID, jobs, jobOutputNames, readJobResults } from './modules/gp-workflow.js';
+import { DEFAULT_OUTPUT_WKID, jobs, jobOutputNames, readJobResults, optionalOutputDiagnostic, callOptionalOutputLabels } from './modules/gp-workflow.js';
 import { JobDiagnostic, arcgisMessages, diagnosticRedactor } from './modules/job-diagnostics.js';
 
 const modules = [
@@ -83,13 +83,17 @@ async function enableEnterprise() {
   async function retrieve(kind,job,redact,results,onStatus,outputs) {
     onStatus(`Job ${job.jobId} succeeded. Retrieving results…`);
     const {failed}=await readJobResults(kind,tasks[kind],job,request,results,outputs);
-    if(!failed.length)return results;
+    // Return snapshots so a later retry cannot mutate outputs already applied.
+    if(!failed.length)return {...results};
     const outputNames=failed.map(([key])=>key);
-    const err=new JobDiagnostic(`Job ${job.jobId} succeeded, but ${outputNames.join(', ')} could not be retrieved.`,{
+    const optionalOnly=kind==='calls'&&jobs.calls.outputs.every(key=>Object.hasOwn(results,key))&&
+      outputNames.every(key=>Object.hasOwn(callOptionalOutputLabels,key));
+    const err=new JobDiagnostic(optionalOnly?`Optional output unavailable: ${outputNames.map(key=>callOptionalOutputLabels[key]).join(', ')}. Retry result retrieval without rerunning call matching.`:`Job ${job.jobId} succeeded, but ${outputNames.join(', ')} could not be retrieved.`,{
       tool:jobs[kind].name,stage:'Result retrieval',jobId:job.jobId,status:'esriJobSucceeded',failed:outputNames,
       messages:failed.flatMap(([key,cause])=>{const lines=arcgisMessages(cause,redact);return [`${key}:`,...(lines.length?lines:['No readable response from ArcGIS. Check connectivity, CORS, or whether the result has expired.'])];})
     });
     err.retry=status=>exclusive(async()=>{await requireSignIn();return retrieve(kind,job,redact,results,status,outputs);});
+    if(optionalOnly)return {...results,[optionalOutputDiagnostic]:err};
     throw err;
   }
   async function runJob(kind,parameters,onStatus) {
