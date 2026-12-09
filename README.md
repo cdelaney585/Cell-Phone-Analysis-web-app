@@ -21,3 +21,13 @@ For a standalone fictional demo, leave the URLs and client ID blank. For an appr
 5. Under **Explore & print**, **Run track segments** and **Run 3D by time** use the matched call points. Open **3D time view** after its job succeeds. The app explicitly requests and checks Z values.
 
 Jobs run one at a time in a tab. Each tool shows its job ID and status, and applies the outputs without a JSON download or upload. Use fictional data for the first end-to-end Enterprise test. Manual result imports remain available if needed. The app does not request hosted output feature services.
+
+## Explore the charts
+
+Select **Charts** in the right rail. ArcGIS Charts Components render call totals by sector, tower, destination, UTC hour, or weekday and UTC hour (stacked columns). The timeline filters every chart. Sector and tower charts count matched calls only; the other charts include all records in the selected range. **View chart data** opens the exact plotted counts. Charts use an in-memory table of aggregates and do not publish a hosted layer.
+
+## Troubleshoot a job
+
+Expand **ArcGIS error details** below the Run button to see the failure stage, the job ID when available, and the messages ArcGIS exposed to the browser. Use **Copy error details** and review the text before sharing it through an approved support channel. Browser blocks or server logging settings may limit what is shown.
+
+If the job succeeded but an output could not be retrieved or validated, the app names the failed output(s). **Retry result retrieval** only fetches the failed outputs from the existing job; it does not submit a new job. Keep the same inputs and tab open. If ArcGIS has already removed the job outputs, they can no longer be retrieved by retrying.

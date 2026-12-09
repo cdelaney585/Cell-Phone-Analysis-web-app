@@ -1,3 +1,5 @@
+import { jobErrorPanel } from './job-diagnostics.js';
+import { jobs } from './gp-workflow.js';
 import { makeCallParameters, makeDerivedParameters } from './gp-workflow.js';
 
 export function install(id,{enterprise}) {
@@ -22,6 +24,7 @@ export function install(id,{enterprise}) {
     const button=add(box,'calcite-button',label);
     button.scale='s';button.width='full';button.appearance='outline';
     const status=add(box,'small',prerequisite);status.setAttribute('role','status');
+    const diagnostics=jobErrorPanel(box);
     controls.push(box);
     button.onclick=async()=>{
       if(button.loading)return;
@@ -34,20 +37,31 @@ export function install(id,{enterprise}) {
       try {params=kind==='calls'?makeCallParameters(before.rows,sets):makeDerivedParameters(kind,sets);}
       catch(error){status.textContent=error.message;return;}
       if(!confirm(`${label} sends the selected input records to the configured ArcGIS Enterprise service. Continue?`))return;
-      button.loading=true;button.disabled=true;
-      status.textContent='Checking Portal sign-in and submitting…';
+      diagnostics.clear();
+      await finish(statusUpdate=>enterprise.runJob(kind,params,statusUpdate),before);
+    };
+    async function finish(operation,before,retrying=false){
+      if(button.loading)return;
+      const unchanged=()=>box.isConnected&&workspace.jobSnapshot().revision===before.revision;
+      if(!unchanged()){diagnostics.clear();status.textContent='The case inputs changed. The old results will not be applied.';return;}
+      button.loading=true;button.disabled=true;diagnostics.busy(true);
+      status.textContent=retrying?'Checking Portal sign-in and retrying result retrieval…':'Checking Portal sign-in and submitting…';
       try {
-        const results=await enterprise.runJob(kind,params,message=>status.textContent=message);
-        if(!box.isConnected||workspace.jobSnapshot().revision!==before.revision){
+        const results=await operation(message=>status.textContent=message);
+        if(!unchanged()){
+          diagnostics.clear();
           status.textContent='The job completed, but the case inputs changed. Results were not applied.';return;
         }
         workspace.applyJobResult(kind,results);
+        diagnostics.clear();
         const n=results.out_feature_class?.features.length??results.out_site_feature_class?.features.length??0;
         status.textContent=kind==='time'?`${n} time-enabled points ready. Choose Open 3D time view.`:kind==='calls'?`${n} matched call points. Review any unmatched CSV records in the summary.`:`${n} output features added to the map.`;
       } catch(error) {
-        status.textContent=/^(Job |Another ArcGIS job|Sign in to Portal|No job ID|This tool is|Missing, incomplete|Call results need)/.test(error?.message||'')?error.message:'Could not apply the results to the workspace.';
-      } finally {button.loading=false;button.disabled=false;}
-    };
+        if(error?.diagnostic){status.textContent=error.message;diagnostics.show(error,jobs[kind].name,unchanged()?retry=>finish(retry,before,true):null);}
+        else if(/^(Another ArcGIS job|Sign in to Portal|This tool is)/.test(error?.message||'')){status.textContent=error.message;}
+        else {status.textContent='Could not apply the results to the workspace.';diagnostics.show(error,jobs[kind].name);}
+      } finally {button.loading=false;button.disabled=false;diagnostics.busy(false);}
+    }
   }
   m.onTeardown(()=>controls.forEach(box=>box.remove()));
   m.setController({});

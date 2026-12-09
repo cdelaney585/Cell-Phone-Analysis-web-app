@@ -15,8 +15,13 @@
 <div id="workspace" hidden>
 <aside id="panel-left" aria-label="Case workflow"><calcite-action-bar hidden></calcite-action-bar><calcite-panel heading="Case workflow"><div class="panel-body"></div></calcite-panel></aside>
 <main aria-label="Analysis map"><arcgis-map basemap="dark-gray-vector" center="-117.75,34.22" zoom="11"><arcgis-zoom slot="top-left"></arcgis-zoom></arcgis-map></main>
-<aside id="panel-right" aria-label="Review and patterns"><details open><summary>Review &amp; patterns</summary><div class="panel-body"></div></details></aside>
+<aside id="panel-right" aria-labelledby="review-heading"><h2 id="review-heading">Charts</h2><div class="panel-body"></div></aside>
 <footer id="panel-footer" aria-label="Call timeline"><div class="panel-body"></div></footer>
+<div id="analysis-rail" role="group" aria-label="Analysis panels">
+  <button type="button" data-panel="timeline" aria-controls="panel-footer" aria-expanded="true"><calcite-icon icon="clock" scale="s" aria-hidden="true"></calcite-icon><span>Timeline</span></button>
+  <button type="button" data-panel="charts" aria-controls="panel-right" aria-expanded="true"><calcite-icon icon="graph-bar" scale="s" aria-hidden="true"></calcite-icon><span>Charts</span></button>
+  <button type="button" data-panel="records" aria-controls="panel-right" aria-expanded="false"><calcite-icon icon="table" scale="s" aria-hidden="true"></calcite-icon><span>Records</span></button>
+</div>
 </div>
 </body>
 </html>

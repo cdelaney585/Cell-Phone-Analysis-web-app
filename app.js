@@ -1,11 +1,12 @@
 import { config } from './config.js';
 import { jobs, readJobResults } from './modules/gp-workflow.js';
+import { JobDiagnostic, arcgisMessages, diagnosticRedactor } from './modules/job-diagnostics.js';
 
 const modules = [
   'cdr-workspace','cdr-layout','cdr-quick-start','cdr-control-fixes',
   'cdr-map-labels','cdr-visual-polish','cdr-local-workspace','cdr-workflow-width',
   'cdr-popup-source-details','cdr-local-time-copy','cdr-timeline-map-sync',
-  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs'
+  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail'
 ];
 const startup = document.querySelector('#startup-status');
 const workspace = document.querySelector('#workspace');
@@ -67,29 +68,70 @@ async function enableEnterprise() {
   await refresh();
   document.querySelector('#deployment-label').textContent='ArcGIS Enterprise · Investigator sign-in required';
   let active=false;
-  async function runJob(kind,parameters,onStatus) {
-    if (!tasks[kind]) throw Error('This tool is not configured for this deployment.');
+  const jobStatus=value=>/^esriJob[A-Za-z]+$/.test(value||'')?value:null;
+  async function exclusive(fn) {
     if (active) throw Error('Another ArcGIS job is already running in this tab.');
     active=true;
-    let job;
-    try {
-      if (!signedIn || !await identity.checkSignInStatus(sharing).then(()=>true,()=>false)) {
-        await refresh();
-        throw Error('Sign in to Portal before running this tool.');
+    try {return await fn();} finally {active=false;}
+  }
+  async function requireSignIn() {
+    if(!signedIn||!await identity.checkSignInStatus(sharing).then(()=>true,()=>false)) {
+      await refresh();throw Error('Sign in to Portal before running this tool.');
+    }
+  }
+  async function retrieve(kind,job,redact,results,onStatus) {
+    onStatus(`Job ${job.jobId} succeeded. Retrieving results…`);
+    const {failed}=await readJobResults(kind,tasks[kind],job,request,results);
+    if(!failed.length)return results;
+    const outputNames=failed.map(([key])=>key);
+    const err=new JobDiagnostic(`Job ${job.jobId} succeeded, but ${outputNames.join(', ')} could not be retrieved.`,{
+      tool:jobs[kind].name,stage:'Result retrieval',jobId:job.jobId,status:'esriJobSucceeded',failed:outputNames,
+      messages:failed.flatMap(([key,cause])=>{const lines=arcgisMessages(cause,redact);return [`${key}:`,...(lines.length?lines:['No readable response from ArcGIS. Check connectivity, CORS, or whether the result has expired.'])];})
+    });
+    err.retry=status=>exclusive(async()=>{await requireSignIn();return retrieve(kind,job,redact,results,status);});
+    throw err;
+  }
+  async function runJob(kind,parameters,onStatus) {
+    if (!tasks[kind]) throw Error('This tool is not configured for this deployment.');
+    return exclusive(async()=>{
+      await requireSignIn();
+      const redact=diagnosticRedactor(parameters),tool=jobs[kind].name;
+      let job,lastStatus,latestMessages=[];
+      try {job=await gp.submitJob(tasks[kind],parameters);}
+      catch(error) {
+        throw new JobDiagnostic('No job ID was returned. Check ArcGIS Server before submitting again.',{
+          tool,stage:'Submission',messages:arcgisMessages(error,redact)
+        });
       }
-      job=await gp.submitJob(tasks[kind],parameters);
+      if(!job?.jobId)throw new JobDiagnostic('No job ID was returned. Check ArcGIS Server before submitting again.',{tool,stage:'Submission'});
+      lastStatus=jobStatus(job.jobStatus);
       onStatus(`Job ${job.jobId} submitted. Waiting for ArcGIS Server…`);
-      await job.waitForJobCompletion({interval:3000,statusCallback:info=>onStatus(`Job ${job.jobId}: ${info.jobStatus}`)});
-      onStatus(`Job ${job.jobId} succeeded. Retrieving results…`);
-      return await readJobResults(kind,tasks[kind],job,request);
-    } catch (error) {
-      if (job?.jobId) {
-        const detail=/^ArcGIS (returned|did not)/.test(error?.message||'')?` ${error.message}`:'';
-        throw Error(`Job ${job.jobId}: processing or result retrieval did not complete.${detail} Check the server job before retrying.`);
+      try {
+        await job.waitForJobCompletion({interval:3000,statusCallback:info=>{
+          lastStatus=jobStatus(info.jobStatus)||lastStatus;
+          latestMessages=[...new Set([...latestMessages,...arcgisMessages({messages:info.messages},redact)])].slice(-60);
+          onStatus(`Job ${job.jobId}: ${lastStatus||'processing'}`);
+        }});
+      } catch(error) {
+        let status=jobStatus(error?.jobInfo?.jobStatus??error?.details?.jobInfo?.jobStatus??error?.details?.raw?.jobStatus??error?.details?.jobStatus??error?.jobStatus) || lastStatus;
+        const terminalStatus=/^esriJob(Failed|Cancelled|Canceled|TimedOut|Deleted)$/;
+        let finalInfo;
+        // The SDK may reject without reporting the terminal status to its callback.
+        if(!terminalStatus.test(status||'')) {
+          try {
+            const {data}=await request(`${tasks[kind]}/jobs/${encodeURIComponent(job.jobId)}`,{query:{f:'json'},responseType:'json',authMode:'auto',timeout:10000});
+            finalInfo=data;status=jobStatus(data?.jobStatus)||status;
+          } catch { /* Retain what the SDK reported if the server can't be reached. */ }
+        }
+        if(status==='esriJobSucceeded')return retrieve(kind,job,redact,{},onStatus);
+        const terminal=terminalStatus.test(status||'');
+        throw new JobDiagnostic(`Job ${job.jobId}: ${terminal?'ArcGIS reported a processing failure.':'Could not confirm completion. Check the job before submitting again.'}`,{
+          tool,stage:terminal?'Processing':'Job status check',jobId:job.jobId,status,
+          messages:[...new Set([...latestMessages,...arcgisMessages(job,redact),...arcgisMessages(error,redact),...arcgisMessages(finalInfo,redact)])].slice(-60)
+        });
       }
-      if(/^Sign in to Portal/.test(error?.message||''))throw error;
-      throw Error('No job ID was returned. Check the service URL, task permissions, and CORS before retrying.');
-    } finally { active=false; }
+      return retrieve(kind,job,redact,{},onStatus);
+    });
   }
   return {
     available:kind=>Boolean(tasks[kind]),

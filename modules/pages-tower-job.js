@@ -1,3 +1,5 @@
+import { jobErrorPanel } from './job-diagnostics.js';
+import { jobs } from './gp-workflow.js';
 export async function install(id,{enterprise}) {
   const m=window.__prowork.module(id);
   const root=document.querySelector('#panel-left calcite-block');
@@ -16,27 +18,37 @@ export async function install(id,{enterprise}) {
     const wkid=make('calcite-input-number',null,label); wkid.min='1'; wkid.step='1';
     const run=make('calcite-button','Run tower job',pane);
     const status=make('p',null,pane); status.setAttribute('role','status');
+    const diagnostics=jobErrorPanel(pane);
+    const workspace=window.__app['cdr-workspace'];
     run.addEventListener('click',async()=>{
       if(busy){status.textContent='Another tower job is in progress in this tab.';return;}
       const coverage=window.__app['cdr-tower-import-coverage'];
       const input=coverage?.getInputs?.();
       if(!input){status.textContent='Validate your tower CSV first.';return;}
-      const generation=sessionGeneration;
+      const generation=sessionGeneration, revision=workspace.jobSnapshot().revision, wkidValue=Number(wkid.value);
+      const unchanged=()=>pane.isConnected&&generation===sessionGeneration&&revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===Number(wkid.value);
       if(!confirm('Send the validated tower table to the configured ArcGIS Enterprise service?')) return;
-      busy=true; run.loading=true; run.disabled=true;
-      status.textContent='Checking your Portal session and submitting…';
-      try {
-        const results=await enterprise.run(input,Number(wkid.value),message=>status.textContent=message);
-        if(!pane.isConnected || generation!==sessionGeneration || coverage!==window.__app['cdr-tower-import-coverage'] || input!==coverage.getInputs()) {
-          status.textContent='The job completed, but the tower inputs or session changed. The results were not applied.'; return;
-        }
-        window.__app['cdr-workspace'].applyTowerResult(results);
-        status.textContent='Tower points and sectors added to the map.';
-      } catch(error) {
-        const msg=String(error?.message||'');
-        status.textContent=/^(Sign in to Portal|Enter an appropriate|ArcGIS returned incomplete|Missing, incomplete|Another ArcGIS job|No job ID|Job )/.test(msg)?msg:'The tower job or result retrieval failed. Check Portal access, service permissions and browser CORS settings. No result was applied.';
-      } finally {busy=false; run.loading=false; run.disabled=false;}
+      diagnostics.clear();
+      await finish(onStatus=>enterprise.run(input,wkidValue,onStatus),unchanged);
     });
+    async function finish(operation,unchanged,retrying=false){
+      if(busy)return;
+      if(retrying&&!unchanged()){diagnostics.clear();status.textContent='The case inputs changed. The old results will not be applied.';return;}
+      busy=true;run.loading=true;run.disabled=true;diagnostics.busy(true);
+      status.textContent=retrying?'Checking Portal sign-in and retrying result retrieval…':'Checking your Portal session and submitting…';
+      try {
+        const results=await operation(message=>status.textContent=message);
+        if(!unchanged()) {
+          diagnostics.clear();status.textContent='The job completed, but the tower inputs or session changed. The results were not applied.';return;
+        }
+        workspace.applyTowerResult(results);
+        diagnostics.clear();status.textContent='Tower points and sectors added to the map.';
+      } catch(error) {
+        if(error?.diagnostic){status.textContent=error.message;diagnostics.show(error,jobs.sites.name,unchanged()?retry=>finish(retry,unchanged,true):null);}
+        else if(/^(Sign in to Portal|Enter an appropriate|Another ArcGIS job)/.test(error?.message||'')){status.textContent=error.message;}
+        else {status.textContent='Could not apply the tower results to the workspace.';diagnostics.show(error,jobs.sites.name);}
+      } finally {busy=false;run.loading=false;run.disabled=false;diagnostics.busy(false);}
+    }
   }
   const observer=new MutationObserver(attach);
   observer.observe(root,{subtree:true,childList:true}); attach();

@@ -35,16 +35,19 @@ export function makeDerivedParameters(kind, sets) {
   return {in_features:calls,date_field:date,group_field:group,error_on_duplicate_timestamps:false};
 }
 
-export async function readJobResults(kind,task,job,request) {
-  const payload=await Promise.all(jobs[kind].outputs.map(async key=>{
-    // Retrieve the raw GP parameter with returnZ before SDK FeatureSet conversion.
+export async function readJobResults(kind,task,job,request,results={}) {
+  const keys=jobs[kind].outputs.filter(key=>!Object.hasOwn(results,key));
+  const responses=await Promise.allSettled(keys.map(async key=>{
     const {data}=await request(`${task}/jobs/${encodeURIComponent(job.jobId)}/results/${encodeURIComponent(key)}`,{
       query:{f:'json',...(kind==='time'?{returnZ:true}:{})},responseType:'json',authMode:'auto'
     });
+    if(data?.error)throw data.error;
     const f=data?.value;
     if(!Array.isArray(f?.features)||!f.spatialReference||f.exceededTransferLimit)throw Error('ArcGIS returned missing or incomplete feature results.');
     if(kind==='time'&&(!f.hasZ||f.features.some(row=>!Number.isFinite(row.geometry?.z))))throw Error('ArcGIS did not return Z-enabled results.');
-    return [key,f];
+    return f;
   }));
-  return Object.fromEntries(payload);
+  const failed=[];
+  responses.forEach((r,i)=>{if(r.status==='fulfilled')results[keys[i]]=r.value;else failed.push([keys[i],r.reason]);});
+  return {results,failed};
 }
