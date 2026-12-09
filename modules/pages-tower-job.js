@@ -3,7 +3,7 @@ export async function install(id,{enterprise}) {
   const root=document.querySelector('#panel-left calcite-block');
   if(!enterprise) { m.setController({}); return; }
   let target, section, busy=false, sessionGeneration=0;
-  const invalidator=e=>{if(e.composedPath().some(x=>x.localName==='calcite-button'&&['Clear session','Try fictional example'].includes(x.textContent.trim())))sessionGeneration++;};
+  const invalidator=e=>{if(e.composedPath().some(x=>x.localName==='calcite-button'&&['Clear session','Try fictional example'].includes(x.textContent?.trim())))sessionGeneration++;};
   document.querySelector('#panel-left').addEventListener('click',invalidator,true);
   function make(tag,text,parent){ const e=document.createElement(tag); if(text)e.textContent=text; parent.append(e); return e; }
   function attach(){
@@ -34,7 +34,7 @@ export async function install(id,{enterprise}) {
         status.textContent='Tower points and sectors added to the map.';
       } catch(error) {
         const msg=String(error?.message||'');
-        status.textContent=/^(Sign in to Portal|Enter an appropriate|ArcGIS returned incomplete|Missing, incomplete)/.test(msg)?msg:'The tower job or result retrieval failed. Check Portal access, service permissions and browser CORS settings. No result was applied.';
+        status.textContent=/^(Sign in to Portal|Enter an appropriate|ArcGIS returned incomplete|Missing, incomplete|Another ArcGIS job|No job ID|Job )/.test(msg)?msg:'The tower job or result retrieval failed. Check Portal access, service permissions and browser CORS settings. No result was applied.';
       } finally {busy=false; run.loading=false; run.disabled=false;}
     });
   }

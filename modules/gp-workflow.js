@@ -1,0 +1,50 @@
+export const jobs = Object.freeze({
+  sites:{url:'towerTaskUrl', name:'Cell Site Records To Feature Class', outputs:['out_site_feature_class','out_sector_feature_class']},
+  calls:{url:'callTaskUrl', name:'Cell Phone Records To Feature Class', outputs:['out_site_feature_class','out_sector_feature_class']},
+  lines:{url:'sectorLinesTaskUrl', name:'Generate Sector Lines', outputs:['out_feature_class']},
+  tracks:{url:'trackSegmentsTaskUrl', name:'Points To Track Segments', outputs:['out_feature_class']},
+  time:{url:'time3dTaskUrl', name:'Feature To 3D By Time', outputs:['out_feature_class']}
+});
+
+export function makeCallParameters(rows, sets) {
+  if (!rows?.length) throw Error('Validate a call CSV first.');
+  if (rows.some(r=>!Number.isFinite(r.ts)||!r.cell||!r.sub||[r.cell,r.sub,r.dest||''].some(v=>v.length>255))) throw Error('Call rows need valid timestamps, cell and subscriber IDs, and text fields of up to 255 characters.');
+  const field=(name,type,length)=>({name,alias:name,type,...(length?{length}:{})});
+  const fields=[field('OBJECTID','esriFieldTypeOID'),field('SyntheticID','esriFieldTypeString',255),field('Subscriber','esriFieldTypeString',255),field('EventTime','esriFieldTypeDate',8)];
+  const hasDestination=rows.some(r=>r.dest);
+  const destination=field('Destination','esriFieldTypeString',255);
+  if(hasDestination)fields.push(destination);
+  return {
+    in_table:{objectIdFieldName:'OBJECTID',fields,features:rows.map((r,i)=>({attributes:{OBJECTID:i+1,SyntheticID:r.cell,Subscriber:r.sub,EventTime:r.ts,...(hasDestination?{Destination:r.dest||null}:{})}}))},
+    in_site_features:sets.sites,in_sector_features:sets.sector,
+    id_fields:[['UNIQUE_ID',fields[1]]],subscriber_field:fields[2],start_time_field:fields[3],convert_utc:false,
+    ...(hasDestination?{destination_field:destination}:{})
+  };
+}
+
+export function makeDerivedParameters(kind, sets) {
+  if(kind==='lines')return {in_site_features:sets.sites};
+  const calls=sets.calls;
+  if(!calls?.features?.length)throw Error('No matched call points are available.');
+  const find=name=>calls.fields?.find(f=>f.name===name);
+  const date=find('STARTTIME');
+  if(!date)throw Error('Matched call points do not have a STARTTIME field.');
+  if(kind==='time')return {in_features:calls,date_field:date,time_z_unit:{time:1,units:'esriTimeUnitsSeconds'}};
+  const group=find('SUBSCRIBER');
+  if(!group)throw Error('Matched call points do not have a SUBSCRIBER field.');
+  return {in_features:calls,date_field:date,group_field:group,error_on_duplicate_timestamps:false};
+}
+
+export async function readJobResults(kind,task,job,request) {
+  const payload=await Promise.all(jobs[kind].outputs.map(async key=>{
+    // Retrieve the raw GP parameter with returnZ before SDK FeatureSet conversion.
+    const {data}=await request(`${task}/jobs/${encodeURIComponent(job.jobId)}/results/${encodeURIComponent(key)}`,{
+      query:{f:'json',...(kind==='time'?{returnZ:true}:{})},responseType:'json',authMode:'auto'
+    });
+    const f=data?.value;
+    if(!Array.isArray(f?.features)||!f.spatialReference||f.exceededTransferLimit)throw Error('ArcGIS returned missing or incomplete feature results.');
+    if(kind==='time'&&(!f.hasZ||f.features.some(row=>!Number.isFinite(row.geometry?.z))))throw Error('ArcGIS did not return Z-enabled results.');
+    return [key,f];
+  }));
+  return Object.fromEntries(payload);
+}

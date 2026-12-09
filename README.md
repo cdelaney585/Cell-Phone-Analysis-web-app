@@ -1,18 +1,23 @@
 # Cell Phone Analysis web app
 
-Static port of the Cell Phone Analysis workspace for GitHub Pages. It does not need ProWork, `arcctl`, npm, or a build step at runtime. The fictional example loads on startup. Do not upload or use real case data on the public demo site.
+Static ArcGIS Maps SDK app for GitHub Pages. It does not require ProWork, `arcctl`, npm, or a build step at runtime. The fictional sample loads on startup. Do not upload or use real case data on a public demo site.
 
-## Publish the fictional demo
+## Deploy
 
-1. Sign in to GitHub as `cdelaney585` and create the repository **`Cell-Phone-Analysis-web-app`**. GitHub repository names cannot contain spaces; the site title retains them. Make the repository public only if approved for public demo source; otherwise check whether your GitHub plan supports Pages with your required visibility. A private repository does not guarantee a private site.
-2. Upload the contents of `C:\CellPhoneAnalysisWebApp` to the repository root, retaining the `modules/` folder. Upload only the source in this folder, not case spreadsheets, result files, credentials, or internal endpoints.
-3. In **Settings → Pages**, set **Source** to **Deploy from a branch**, select `main` and `/(root)`, and save.
-4. After Pages reports a successful deployment, open `https://cdelaney585.github.io/Cell-Phone-Analysis-web-app/`. The URL assumes the exact casing above.
+Commit and push from `C:\CellPhoneAnalysisWebApp\Cell-Phone-Analysis-web-app` to the branch serving `cdelaney585/Cell-Phone-Analysis-web-app`. Pages should deploy from `main` → `/(root)` if using the default setup. After a successful Pages deployment, open `https://cdelaney585.github.io/Cell-Phone-Analysis-web-app/`. Keep `index.html`, the JS and CSS files, and `modules/` in the repository root. Never commit case spreadsheets, job outputs, credentials, or private endpoints.
 
-For local preview: run `py -3 -m http.server 8000 --bind 127.0.0.1 --directory C:\CellPhoneAnalysisWebApp` and visit `http://127.0.0.1:8000/`. An internet connection is needed for the ArcGIS SDK and basemap.
+For local preview: run `py -3 -m http.server 8000 --bind 127.0.0.1 --directory C:\CellPhoneAnalysisWebApp\Cell-Phone-Analysis-web-app` and open `http://127.0.0.1:8000/`. The SDK and basemap need internet access. OAuth requires a registered redirect for the URL used; local preview is not a substitute for testing the deployed redirect.
 
-## Enable live tower jobs in an approved deployment
+## ArcGIS Enterprise setup
 
-Leave `config.js` blank for the public fictional demo. For approved use, prefer an agency-managed HTTPS deployment. In the Enterprise portal, register a browser app and add the deployed site URL as an exact redirect URI (including the trailing slash). In `config.js`, set the Portal URL, OAuth **client ID**, and full HTTPS URL of the **Cell Site Records To Feature Class** GP task, with its task name URL-encoded. This source is public on a public site; no client secret, token, or private endpoints belong here.
+For a standalone fictional demo, leave the URLs and client ID blank. For an approved Enterprise-connected deployment, register the exact deployed URL, including the trailing slash, as an OAuth browser redirect. In `config.js`, use the portal base URL, the OAuth **client ID** (not the client secret), and the approved full HTTPS task URLs, including the URL-encoded task names. On Pages, these configuration values are publicly readable. Ensure users can reach the Enterprise server, the relevant CORS settings allow the site origin (for this Pages site: `https://cdelaney585.github.io`), and the investigator account can access all five tasks.
 
-Verify that the browser can reach the Portal and GP server, that cross-origin requests from the deployment origin are permitted as needed, and that an ordinary investigator can run and retrieve this task. Use fictional data first. Sign in before loading the CSV since OAuth may reload the page. After validation, enter an appropriate local projected WKID and click **Run tower job**. The app reports ArcGIS job progress and applies both tower points and sector polygons to the map when ready. Other GP results are still imported manually. The project is not a substitute for agency data handling, access control, or retention policy.
+## Run the tools
+
+1. **Sign in to Portal** before choosing files, since the sign-in redirect may reload the page.
+2. Under **Load towers**, select and validate a tower CSV, enter a suitable local projected WKID, and click **Run tower job**. The app maps the returned tower points and sector polygons.
+3. **Run sector lines** can use those tower points without call data.
+4. Under **Load call records**, select a call CSV, map its columns and click **Validate columns**, then **Run call matching**. Use the same combined cell IDs as the tower CSV and timestamps with an explicit UTC offset. The app retains the original call rows to review unmatched records and destination details.
+5. Under **Explore & print**, **Run track segments** and **Run 3D by time** use the matched call points. Open **3D time view** after its job succeeds. The app explicitly requests and checks Z values.
+
+Jobs run one at a time in a tab. Each tool shows its job ID and status, and applies the outputs without a JSON download or upload. Use fictional data for the first end-to-end Enterprise test. Manual result imports remain available if needed. The app does not request hosted output feature services.

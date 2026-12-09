@@ -1,0 +1,54 @@
+import { makeCallParameters, makeDerivedParameters } from './gp-workflow.js';
+
+export function install(id,{enterprise}) {
+  const m=window.__prowork.module(id);
+  const workspace=window.__app['cdr-workspace'];
+  const blocks=[...document.querySelectorAll('#panel-left .panel-body > div > calcite-block')];
+  const add=(parent,tag,message)=>{const el=document.createElement(tag);el.textContent=message;parent.append(el);return el};
+  const controls=[];
+  if(!enterprise){m.setController({});return;}
+  const specs=[
+    ['calls','Run call matching',1,'Validate the call CSV and run or import the corresponding tower results first.'],
+    ['lines','Run sector lines',0,'Run or import the tower results first.'],
+    ['tracks','Run track segments',2,'Run call matching or import matching call points first.'],
+    ['time','Run 3D by time',2,'Run call matching or import matching call points first.']
+  ];
+  for(const [kind,label,index,prerequisite] of specs){
+    if(!enterprise.available(kind))continue;
+    const block=blocks[index];
+    if(!block?.firstElementChild)throw Error(`Workflow section is unavailable for ${label}.`);
+    const box=add(block.firstElementChild,'div','');
+    box.style.cssText='display:grid;gap:4px;padding-block:8px';
+    const button=add(box,'calcite-button',label);
+    button.scale='s';button.width='full';button.appearance='outline';
+    const status=add(box,'small',prerequisite);status.setAttribute('role','status');
+    controls.push(box);
+    button.onclick=async()=>{
+      if(button.loading)return;
+      const before=workspace.jobSnapshot();
+      const {sets}=before;
+      if(before.demo||(kind==='calls'&&(!sets.sites?.features?.length||!sets.sector?.features?.length||!before.rows?.length))||(kind==='lines'&&!sets.sites?.features?.length)||(['tracks','time'].includes(kind)&&!sets.calls?.features?.length)){
+        status.textContent=prerequisite;return;
+      }
+      let params;
+      try {params=kind==='calls'?makeCallParameters(before.rows,sets):makeDerivedParameters(kind,sets);}
+      catch(error){status.textContent=error.message;return;}
+      if(!confirm(`${label} sends the selected input records to the configured ArcGIS Enterprise service. Continue?`))return;
+      button.loading=true;button.disabled=true;
+      status.textContent='Checking Portal sign-in and submitting…';
+      try {
+        const results=await enterprise.runJob(kind,params,message=>status.textContent=message);
+        if(!box.isConnected||workspace.jobSnapshot().revision!==before.revision){
+          status.textContent='The job completed, but the case inputs changed. Results were not applied.';return;
+        }
+        workspace.applyJobResult(kind,results);
+        const n=results.out_feature_class?.features.length??results.out_site_feature_class?.features.length??0;
+        status.textContent=kind==='time'?`${n} time-enabled points ready. Choose Open 3D time view.`:kind==='calls'?`${n} matched call points. Review any unmatched CSV records in the summary.`:`${n} output features added to the map.`;
+      } catch(error) {
+        status.textContent=/^(Job |Another ArcGIS job|Sign in to Portal|No job ID|This tool is|Missing, incomplete|Call results need)/.test(error?.message||'')?error.message:'Could not apply the results to the workspace.';
+      } finally {button.loading=false;button.disabled=false;}
+    };
+  }
+  m.onTeardown(()=>controls.forEach(box=>box.remove()));
+  m.setController({});
+}

@@ -1,10 +1,11 @@
 import { config } from './config.js';
+import { jobs, readJobResults } from './modules/gp-workflow.js';
 
 const modules = [
   'cdr-workspace','cdr-layout','cdr-quick-start','cdr-control-fixes',
   'cdr-map-labels','cdr-visual-polish','cdr-local-workspace','cdr-workflow-width',
   'cdr-popup-source-details','cdr-local-time-copy','cdr-timeline-map-sync',
-  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job'
+  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs'
 ];
 const startup = document.querySelector('#startup-status');
 const workspace = document.querySelector('#workspace');
@@ -28,13 +29,23 @@ window.__prowork = {
   }
 };
 
+function approvedHttps(raw) {
+  const url=new URL(raw);
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('Use approved HTTPS URLs without credentials or query strings.');
+  return url;
+}
+
 async function enableEnterprise() {
-  const portal = new URL(config.portalUrl);
-  const task = new URL(config.towerTaskUrl);
-  if ([portal,task].some(u=>u.protocol!=='https:' || u.username || u.password || u.search || u.hash) || !/\/GPServer\/Cell Site Records To Feature Class$/i.test(decodeURIComponent(task.pathname))) throw Error('Configure approved HTTPS Portal and tower task URLs.');
-  const [OAuthInfo, identity, gp, SpatialReference] = await $arcgis.import([
+  const portal = approvedHttps(config.portalUrl);
+  const tasks = Object.fromEntries(Object.entries(jobs).flatMap(([kind, spec])=>{
+    if (!config[spec.url]) return [];
+    const url=approvedHttps(config[spec.url]);
+    if (!decodeURIComponent(url.pathname).endsWith(`/GPServer/${spec.name}`)) throw Error(`Invalid task URL for ${spec.name}.`);
+    return [[kind,url.href]];
+  }));
+  const [OAuthInfo, identity, gp, SpatialReference, request] = await $arcgis.import([
     '@arcgis/core/identity/OAuthInfo.js','@arcgis/core/identity/IdentityManager.js',
-    '@arcgis/core/rest/geoprocessor.js','@arcgis/core/geometry/SpatialReference.js'
+    '@arcgis/core/rest/geoprocessor.js','@arcgis/core/geometry/SpatialReference.js','@arcgis/core/request.js'
   ]);
   const portalUrl = portal.href.replace(/\/$/, '');
   const sharing = `${portalUrl}/sharing`;
@@ -55,22 +66,37 @@ async function enableEnterprise() {
   });
   await refresh();
   document.querySelector('#deployment-label').textContent='ArcGIS Enterprise · Investigator sign-in required';
-  return {
-    async run(input, wkid, onStatus) {
-      if (!signedIn || !await identity.checkSignInStatus(sharing).then(()=>true,()=>false)) { await refresh(); throw Error('Sign in to Portal, then reselect and validate the tower CSV if the page reloads.'); }
-      if (!Number.isSafeInteger(wkid) || wkid<=0 || wkid===3857 || new SpatialReference({wkid}).isGeographic) throw Error('Enter an appropriate local projected output WKID (not latitude/longitude or Web Mercator).');
-      // The SDK serializes the GPRecordSet, value table, fields and coordinate system objects.
-      const job = await gp.submitJob(task.href,{ ...input, out_coordinate_system:{ wkid } });
+  let active=false;
+  async function runJob(kind,parameters,onStatus) {
+    if (!tasks[kind]) throw Error('This tool is not configured for this deployment.');
+    if (active) throw Error('Another ArcGIS job is already running in this tab.');
+    active=true;
+    let job;
+    try {
+      if (!signedIn || !await identity.checkSignInStatus(sharing).then(()=>true,()=>false)) {
+        await refresh();
+        throw Error('Sign in to Portal before running this tool.');
+      }
+      job=await gp.submitJob(tasks[kind],parameters);
       onStatus(`Job ${job.jobId} submitted. Waiting for ArcGIS Server…`);
       await job.waitForJobCompletion({interval:3000,statusCallback:info=>onStatus(`Job ${job.jobId}: ${info.jobStatus}`)});
-      onStatus('Job succeeded. Retrieving tower points and sectors…');
-      const keys=['out_site_feature_class','out_sector_feature_class'];
-      const results=await Promise.all(keys.map(key=>job.fetchResultData(key)));
-      return Object.fromEntries(results.map((r,i)=>{
-        const f = r.value;
-        if (!f || f.exceededTransferLimit) throw Error('ArcGIS returned incomplete tower results.');
-        return [keys[i], f.toJSON ? f.toJSON() : f];
-      }));
+      onStatus(`Job ${job.jobId} succeeded. Retrieving results…`);
+      return await readJobResults(kind,tasks[kind],job,request);
+    } catch (error) {
+      if (job?.jobId) {
+        const detail=/^ArcGIS (returned|did not)/.test(error?.message||'')?` ${error.message}`:'';
+        throw Error(`Job ${job.jobId}: processing or result retrieval did not complete.${detail} Check the server job before retrying.`);
+      }
+      if(/^Sign in to Portal/.test(error?.message||''))throw error;
+      throw Error('No job ID was returned. Check the service URL, task permissions, and CORS before retrying.');
+    } finally { active=false; }
+  }
+  return {
+    available:kind=>Boolean(tasks[kind]),
+    runJob,
+    async run(input,wkid,onStatus) {
+      if (!Number.isSafeInteger(wkid) || wkid<=0 || wkid===3857 || new SpatialReference({wkid}).isGeographic) throw Error('Enter an appropriate local projected output WKID (not latitude/longitude or Web Mercator).');
+      return runJob('sites',{...input,out_coordinate_system:{wkid}},onStatus);
     }
   };
 }
