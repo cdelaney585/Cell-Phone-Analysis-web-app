@@ -1,32 +1,30 @@
 import { jobErrorPanel } from './job-diagnostics.js';
-import { beginGpProgress } from './gp-progress.js';
+import { beginGpProgress, showJobOutput } from './gp-progress.js';
 import { jobs } from './gp-workflow.js';
 import { makeCallParameters, makeDerivedParameters } from './gp-workflow.js';
 
 export function install(id,{enterprise}) {
   const m=window.__prowork.module(id);
   const workspace=window.__app['cdr-workspace'];
-  const blocks=[...document.querySelectorAll('#panel-left .panel-body > div > calcite-block')];
   const add=(parent,tag,message)=>{const el=document.createElement(tag);el.textContent=message;parent.append(el);return el};
   const controls=[];
   if(!enterprise){m.setController({});return;}
   const specs=[
-    ['calls','Run call matching',1,'Validate the call CSV and run the corresponding tower job first.'],
-    ['tracks','Run track segments',2,'Run call matching first.'],
-    ['time','Run 3D by time',2,'Run call matching first.']
+    ['lines','Run sector lines','Run the tower job first.'],
+    ['calls','Run call matching','Validate the call CSV and run the corresponding tower job first.'],
+    ['tracks','Run track segments','Run call matching first.'],
+    ['time','Run 3D by time','Run call matching first.']
   ];
-  for(const [kind,label,index,prerequisite] of specs){
+  for(const [kind,label,prerequisite] of specs){
     if(!enterprise.available(kind))continue;
-    const block=blocks[index];
+    const block=document.getElementById(`workflow-${kind}`);
     if(!block?.firstElementChild)throw Error(`Workflow section is unavailable for ${label}.`);
     const box=add(block.firstElementChild,'div','');
     box.className='enterprise-job';
     box.dataset.job=kind;
     const host=block.firstElementChild;
-    const after=host.firstElementChild;
-    if(index<2)(host.querySelector('[data-call-options]')||after).after(box);
-    else if(kind==='tracks')host.prepend(box);
-    else (host.querySelector('[data-job=tracks]')||host.firstElementChild).after(box);
+    if(kind==='calls')host.querySelector('[data-call-options]').after(box);
+    if(kind==='time')host.querySelector('calcite-button').before(box);
     const button=add(box,'calcite-button',label);
     button.scale='s';button.width='full';button.appearance='outline';
     const status=add(box,'small',prerequisite);status.setAttribute('role','status');
@@ -36,7 +34,7 @@ export function install(id,{enterprise}) {
       if(button.loading)return;
       const before=workspace.jobSnapshot();
       const {sets}=before;
-      if(before.demo||(kind==='calls'&&(!sets.sites?.features?.length||!sets.sector?.features?.length||!before.rows?.length))||(['tracks','time'].includes(kind)&&!sets.calls?.features?.length)){
+      if(before.demo||(kind==='lines'&&!sets.sites?.features?.length)||(kind==='calls'&&(!sets.sites?.features?.length||!sets.sector?.features?.length||!before.rows?.length))||(['tracks','time'].includes(kind)&&!sets.calls?.features?.length)){
         status.textContent=prerequisite;return;
       }
       let params;
@@ -61,13 +59,14 @@ export function install(id,{enterprise}) {
           diagnostics.clear();
           status.textContent='The job completed, but the case inputs changed. Results were not applied.';return;
         }
-        update('Adding results and zooming to their extent…');
-        workspace.applyJobResult(kind,results);
-        const zoomed=await workspace.zoomToJobResults(kind);
+        const rendering=showJobOutput(workspace,kind,results,update);
+        const revision=workspace.jobSnapshot().revision;
+        const {count,zoomed}=await rendering;
         diagnostics.clear();
+        if(revision!==workspace.jobSnapshot().revision){status.textContent='The case inputs changed while displaying results.';return;}
         const n=results.out_feature_class?.features.length??results.out_site_feature_class?.features.length??0;
-        status.textContent=kind==='time'?`${n} time-enabled points added to the map. Choose Open 3D time view to see heights.`:kind==='calls'?`${n} matched call points. Review any unmatched CSV records in the summary.`:`${n} output features added to the map.`;
-        if(!zoomed&&n)status.textContent+=' Could not zoom to the results.';
+        status.textContent=!count?'Job finished. No mappable features were returned.':kind==='time'?`${n} time-enabled points added to the map. Choose Open 3D time view to see heights.`:kind==='calls'?`${n} matched call points. Review any unmatched CSV records in the summary. Output layers added to the map.`:`${n} output features added to the map.`;
+        if(count)status.textContent+=zoomed?' Zoomed to the output extent.':' Could not zoom to the output extent. Use Zoom to results to try again.';
       } catch(error) {
         if(error?.diagnostic){status.textContent=error.message;diagnostics.show(error,jobs[kind].name,unchanged()?retry=>finish(retry,before,true):null);}
         else if(/^(Another ArcGIS job|Sign in to Portal|This tool is)/.test(error?.message||'')){status.textContent=error.message;}

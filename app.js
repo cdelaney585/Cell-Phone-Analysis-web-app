@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { DEFAULT_OUTPUT_WKID, jobs, readJobResults } from './modules/gp-workflow.js';
+import { DEFAULT_OUTPUT_WKID, jobs, jobOutputNames, readJobResults } from './modules/gp-workflow.js';
 import { JobDiagnostic, arcgisMessages, diagnosticRedactor } from './modules/job-diagnostics.js';
 
 const modules = [
@@ -80,16 +80,16 @@ async function enableEnterprise() {
       await refresh();throw Error('Sign in to Portal before running this tool.');
     }
   }
-  async function retrieve(kind,job,redact,results,onStatus) {
+  async function retrieve(kind,job,redact,results,onStatus,outputs) {
     onStatus(`Job ${job.jobId} succeeded. Retrieving results…`);
-    const {failed}=await readJobResults(kind,tasks[kind],job,request,results);
+    const {failed}=await readJobResults(kind,tasks[kind],job,request,results,outputs);
     if(!failed.length)return results;
     const outputNames=failed.map(([key])=>key);
     const err=new JobDiagnostic(`Job ${job.jobId} succeeded, but ${outputNames.join(', ')} could not be retrieved.`,{
       tool:jobs[kind].name,stage:'Result retrieval',jobId:job.jobId,status:'esriJobSucceeded',failed:outputNames,
       messages:failed.flatMap(([key,cause])=>{const lines=arcgisMessages(cause,redact);return [`${key}:`,...(lines.length?lines:['No readable response from ArcGIS. Check connectivity, CORS, or whether the result has expired.'])];})
     });
-    err.retry=status=>exclusive(async()=>{await requireSignIn();return retrieve(kind,job,redact,results,status);});
+    err.retry=status=>exclusive(async()=>{await requireSignIn();return retrieve(kind,job,redact,results,status,outputs);});
     throw err;
   }
   async function runJob(kind,parameters,onStatus) {
@@ -97,6 +97,7 @@ async function enableEnterprise() {
     return exclusive(async()=>{
       await requireSignIn();
       const redact=diagnosticRedactor(parameters),tool=jobs[kind].name;
+      const outputs=jobOutputNames(kind,parameters);
       let job,lastStatus,latestMessages=[];
       // The SDK encodes arrays of objects as GP multivalues, which turns each
       // GPValueTable row into a string. Send the complete table as JSON instead.
@@ -104,6 +105,7 @@ async function enableEnterprise() {
       for(const key of ['id_fields','additional_id_fields']) {
         if(Array.isArray(submission[key]))submission[key]=JSON.stringify(submission[key]);
       }
+      onStatus('Submitting to ArcGIS Server…');
       try {job=await gp.submitJob(tasks[kind],submission);}
       catch(error) {
         throw new JobDiagnostic('No job ID was returned. Check ArcGIS Server before submitting again.',{
@@ -130,14 +132,14 @@ async function enableEnterprise() {
             finalInfo=data;status=jobStatus(data?.jobStatus)||status;
           } catch { /* Retain what the SDK reported if the server can't be reached. */ }
         }
-        if(status==='esriJobSucceeded')return retrieve(kind,job,redact,{},onStatus);
+        if(status==='esriJobSucceeded')return retrieve(kind,job,redact,{},onStatus,outputs);
         const terminal=terminalStatus.test(status||'');
         throw new JobDiagnostic(`Job ${job.jobId}: ${terminal?'ArcGIS reported a processing failure.':'Could not confirm completion. Check the job before submitting again.'}`,{
           tool,stage:terminal?'Processing':'Job status check',jobId:job.jobId,status,
           messages:[...new Set([...latestMessages,...arcgisMessages(job,redact),...arcgisMessages(error,redact),...arcgisMessages(finalInfo,redact)])].slice(-60)
         });
       }
-      return retrieve(kind,job,redact,{},onStatus);
+      return retrieve(kind,job,redact,{},onStatus,outputs);
     });
   }
   return {

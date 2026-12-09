@@ -1,3 +1,5 @@
+import { markMissing } from './missing-parameters.js';
+
 export const additionalIdTypes = [
   ['UNIQUE_ID','Unique ID'], ['SITE_ID','Site ID'], ['SECTOR_ID','Sector ID'],
   ['SWITCH_ID','Switch ID'], ['LAC_ID','LAC ID'], ['CASCADE_ID','Cascade ID'], ['CELL_ID','Cell ID']
@@ -104,10 +106,15 @@ export function buildCallOptions(parent, headers, defaults={}) {
   const width=input(timing,'Custom band total width','number');width.min='0';width.step='any';
   const widthUnit=select(timing,'Custom band width unit',distanceUnits.map(([label,value])=>[value,label]),'esriMeters');
   const sync=()=>{
-    wkid.parentElement.hidden=!(columns.location_x_field.value&&columns.location_y_field.value);
+    const x=columns.location_x_field,y=columns.location_y_field;
+    markMissing(x,!!y.value);
+    markMissing(y,!!x.value);
+    wkid.parentElement.hidden=!(x.value&&y.value);
+    markMissing(wkid,!wkid.parentElement.hidden);
     unit.parentElement.hidden=!(columns.start_timing_distance_field.value||columns.end_timing_distance_field.value);
     band.parentElement.hidden=unit.parentElement.hidden||radioUnits.includes(unit.value);
     width.parentElement.hidden=widthUnit.parentElement.hidden=band.parentElement.hidden||band.value!=='Custom';
+    markMissing(width,!width.parentElement.hidden);
   };
   parent.addEventListener('input',sync);
   parent.addEventListener('change',sync);

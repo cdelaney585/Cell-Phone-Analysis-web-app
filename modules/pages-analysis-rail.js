@@ -2,10 +2,38 @@ import { displayTimeChange, displayTimeLabel, refreshSystemTimeZone, setTimeZone
 
 import { mountMappingSettings } from './field-mapping-settings.js';
 
-export function install(id) {
+export function install(id,{enterprise}={}) {
   const module=window.__prowork.module(id);
   const workspace=document.querySelector('#workspace');
   const rail=document.querySelector('#analysis-rail');
+  const workflowRail=document.querySelector('#workflow-rail');
+  const workflowPane=document.querySelector('#panel-left');
+  const workflowPanel=workflowPane.querySelector('calcite-panel');
+  const workflows=[...workflowRail.querySelectorAll('button[data-workflow]')].map(button=>({
+    button, key:button.dataset.workflow, section:document.getElementById(button.getAttribute('aria-controls'))
+  }));
+  for(const {key,section} of workflows){
+    if(!['lines','tracks','time'].includes(key)||enterprise?.available(key))continue;
+    const info=document.createElement('p');
+    info.className='workflow-availability';
+    info.textContent=key==='time'?'Running the 3D by time tool requires a configured ArcGIS Enterprise service. The fictional example can still be explored in 3D.':'Running this tool requires a configured ArcGIS Enterprise service.';
+    section.firstElementChild.append(info);
+    module.onTeardown(()=>info.remove());
+  }
+  function showWorkflow(key,reveal=false){
+    for(const {button,section,key:kind} of workflows){
+      const active=kind===key;
+      button.setAttribute('aria-expanded',String(active));
+      section.hidden=!active;
+      section.open=active;
+      if(active)workflowPanel.heading=button.textContent.trim();
+    }
+    workflowPane.scrollTop=0;
+    if(reveal&&matchMedia('(max-width: 650px)').matches)workflowPane.scrollIntoView({block:'nearest'});
+  }
+  for(const {button,key} of workflows)button.onclick=()=>showWorkflow(key,true);
+  showWorkflow('sites');
+  workflowRail.hidden=false;
   const review=document.querySelector('#panel-right');
   const heading=document.querySelector('#review-heading');
   const footer=document.querySelector('#panel-footer');
@@ -82,6 +110,8 @@ export function install(id) {
     settings.remove();
     reviewBody.hidden=false;
     for(const button of Object.values(tools))button.onclick=null;
+    for(const {button,section} of workflows){button.onclick=null;section.hidden=false;}
+    workflowPanel.heading='Case workflow';
   });
   module.setController({});
 }

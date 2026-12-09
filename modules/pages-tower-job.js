@@ -1,7 +1,7 @@
 import { jobErrorPanel } from './job-diagnostics.js';
 import { DEFAULT_OUTPUT_WKID, jobs, makeDerivedParameters } from './gp-workflow.js';
 import { suggestProjectedWkid } from './projected-wkid.js';
-import { beginGpProgress } from './gp-progress.js';
+import { beginGpProgress, showJobOutput } from './gp-progress.js';
 
 export async function install(id,{enterprise}) {
   const m=window.__prowork.module(id);
@@ -62,12 +62,12 @@ export async function install(id,{enterprise}) {
     const apply=async()=>{
       const results=await operation(update);
       if(!context.unchanged()){status.textContent='The job completed, but the case inputs changed. Results were not applied.';return false;}
-      update('Adding results and zooming to their extent…');
-      workspace.applyJobResult(kind,results);
+      const rendering=showJobOutput(workspace,kind,results,update,kind==='lines'?['sites','lines']:['sites']);
       context.revision=workspace.jobSnapshot().revision;
-      const zoomed=await workspace.zoomToJobResults(kind);
+      const {count,zoomed}=await rendering;
       if(!context.unchanged()){status.textContent='The case inputs changed.';return false;}
-      if(!zoomed)context.zoomFailed=true;
+      context.count=count;
+      if(count)context.zoomed=zoomed;
       return true;
     };
     try{
@@ -80,7 +80,8 @@ export async function install(id,{enterprise}) {
         if(!await apply())return;
       }
       status.textContent=kind==='lines'?'Tower points, sectors, and sector lines added to the map.':'Tower points and sectors added to the map.';
-      if(context.zoomFailed)status.textContent+=' Could not zoom to one or more results.';
+      if(!context.count)status.textContent=kind==='lines'?'Tower outputs are on the map. The sector-lines job returned no mappable features.':'Tower job finished. No mappable features were returned.';
+      if(context.count)status.textContent+=context.zoomed?' Zoomed to the output extent.':' Could not zoom to the output extent. Use Zoom to results to try again.';
     }catch(error){
       const prefix=kind==='lines'?'Tower results were added. Sector lines: ':'';
       if(error?.diagnostic){status.textContent=prefix+error.message;diagnostics.show(error,tool,context.unchanged()?retry=>finish(kind,retry,context,true):null);}

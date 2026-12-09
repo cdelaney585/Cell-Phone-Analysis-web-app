@@ -66,6 +66,23 @@ export function mappingProfiles(state=loadMappings()){
   return [...builtins.map(p=>replacements.get(p.id)||p),...state.profiles.filter(p=>!builtinProfile(p.id))];
 }
 const normalized=value=>value.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+
+// A combined ID is an alternative to a tower/sector pair. Do not let
+// one spreadsheet column stand in for two required inputs.
+export function hasRequiredMapping(fields, required){
+  const ids=fields.id?['id']:['site','sector'];
+  const matched=[...ids,...required].map(key=>fields[key]);
+  return matched.every(Boolean)&&new Set(matched).size===matched.length;
+}
+
+export function radiusUnitFromHeader(header=''){
+  return ({radiusm:'METERS',radiusmeters:'METERS',radiuskm:'KILOMETERS',radiuskilometers:'KILOMETERS',radiusmi:'STATUTE_MILES',radiusmiles:'STATUTE_MILES'})[normalized(header)]||'';
+}
+
+export async function waitForMappingControls(selects){
+  await customElements.whenDefined('calcite-select');
+  await Promise.all(selects.map(el=>el.componentOnReady?.()));
+}
 function resolve(defs,headers){
   const result={};
   for(const [key,aliases] of Object.entries(defs||{})){

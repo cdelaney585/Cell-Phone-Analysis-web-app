@@ -45,16 +45,25 @@ export function makeDerivedParameters(kind, sets) {
   return {in_features:calls,date_field:date,group_field:group,error_on_duplicate_timestamps:false};
 }
 
-export async function readJobResults(kind,task,job,request,results={}) {
-  const keys=jobs[kind].outputs.filter(key=>!Object.hasOwn(results,key));
+export function jobOutputNames(kind, parameters) {
+  const keys=[...jobs[kind].outputs];
+  if(kind==='calls'){
+    if(parameters.location_x_field&&parameters.location_y_field)keys.push('out_call_points');
+    if(parameters.start_timing_distance_field||parameters.end_timing_distance_field)keys.push('out_timing_advance_bands');
+  }
+  return keys;
+}
+
+export async function readJobResults(kind,task,job,request,results={},outputs=jobs[kind].outputs) {
+  const keys=outputs.filter(key=>!Object.hasOwn(results,key));
   const responses=await Promise.allSettled(keys.map(async key=>{
     const {data}=await request(`${task}/jobs/${encodeURIComponent(job.jobId)}/results/${encodeURIComponent(key)}`,{
       query:{f:'json',...(kind==='time'?{returnZ:true}:{})},responseType:'json',authMode:'auto'
     });
     if(data?.error)throw data.error;
     const f=data?.value;
-    if(!Array.isArray(f?.features)||!f.spatialReference||f.exceededTransferLimit)throw Error('ArcGIS returned missing or incomplete feature results.');
-    if(kind==='time'&&(!f.hasZ||f.features.some(row=>!Number.isFinite(row.geometry?.z))))throw Error('ArcGIS did not return Z-enabled results.');
+    if(!Array.isArray(f?.features)||f.exceededTransferLimit||(f.features.length&&!f.spatialReference))throw Error('ArcGIS returned missing or incomplete feature results.');
+    if(kind==='time'&&f.features.length&&(!f.hasZ||f.features.some(row=>!Number.isFinite(row.geometry?.z))))throw Error('ArcGIS did not return Z-enabled results.');
     return f;
   }));
   const failed=[];

@@ -1,3 +1,12 @@
+export async function showJobOutput(workspace,kind,results,update,fitKinds=[kind]){
+  update('Adding output layers to the map…');
+  workspace.applyJobResult(kind,results);
+  const count=workspace.jobGeometryCount(kind);
+  if(!count)return {count,zoomed:false};
+  update('Zooming to the output extent…');
+  return {count,zoomed:await workspace.zoomToJobResults(...fitKinds)};
+}
+
 // One UI operation at a time, including automatic follow-on jobs and retries.
 let active;
 export function beginGpProgress(){
