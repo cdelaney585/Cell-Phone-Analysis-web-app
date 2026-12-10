@@ -46,6 +46,7 @@ export async function install(id,{enterprise}) {
     if(!input||input===clearedInput){status.textContent='Validate your tower CSV first.';if(options.querySelector('[data-tower-column-form]'))options.open=true;return;}
     const wkidValue=outputWkid();
     if(!Number.isSafeInteger(wkidValue)||wkidValue<=0){status.textContent='Enter a projected output WKID.';options.open=true;await wkid.setFocus?.();return;}
+    options.open=false;
     const generation=sessionGeneration, context={revision:workspace.jobSnapshot().revision};
     context.unchanged=()=>pane.isConnected&&generation===sessionGeneration&&context.revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
     if(!confirm(`Send the validated tower table to ArcGIS Enterprise${hasLines?' and use the resulting tower points to generate sector lines':''}?`))return;

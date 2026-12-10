@@ -107,6 +107,10 @@ function fileUI(p,k,keys,label,options){
       const notice=`${rows.length.toLocaleString()} ${k==='sites'?'sector':'call'} rows validated${automatic?' automatically':''}.${details.length?` Review timestamp assumptions (${selected.inputTimeZone}): ${details.join('; ')}.`:''}`;
       mappingStatus.textContent=notice;
       announce(notice);
+      const summary=options.querySelector('summary');
+      const moveFocus=current.contains(document.activeElement);
+      options.open=false;
+      if(moveFocus)summary?.focus();
     };
     button(form,'Validate columns',()=>validate(),'solid');
     if(isCalls&&!detection.requiresReview&&hasRequiredMapping(detection.fields,['time','sub'])){

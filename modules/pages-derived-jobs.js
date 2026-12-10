@@ -27,8 +27,10 @@ export function install(id,{enterprise}) {
     if(kind==='calls')host.querySelector('[data-call-options]').after(box);
     if(kind==='time')host.querySelector('calcite-button').before(box);
     // These tools take outputs from earlier jobs, not manually entered layer names.
-    const input=kind==='calls'?null:add(box,'div','');
-    if(input){input.className='derived-input-status';input.hidden=true;}
+    const parameters=kind==='calls'?null:add(box,'details','');
+    if(parameters){parameters.className='tower-options';add(parameters,'summary','Parameters');}
+    const input=parameters?add(parameters,'div',''):null;
+    if(input)input.className='derived-input-status';
     const validate=input?add(box,'calcite-button','Validate inputs'):null;
     if(validate){validate.scale='s';validate.appearance='outline';}
     const button=add(box,'calcite-button',label);
@@ -42,13 +44,21 @@ export function install(id,{enterprise}) {
       const label=add(input,'label',inputLabel);
       const field=add(label,'input','');
       field.readOnly=true;
-      checkInput=({demo,sets})=>{
+      const refreshInput=({demo,sets})=>{
         const features=sets[kind==='lines'?'sites':'calls']?.features;
         field.value=!demo&&features?.length?`${features.length.toLocaleString()} features available`:'';
-        input.hidden=false;
         markMissing(field);
-        if(!field.value)throw Error(prerequisite);
-        return makeDerivedParameters(kind,sets);
+      };
+      parameters.addEventListener('toggle',()=>{if(parameters.open)refreshInput(workspace.jobSnapshot());});
+      checkInput=snapshot=>{
+        refreshInput(snapshot);
+        const {sets}=snapshot;
+        try{
+          if(!field.value)throw Error(prerequisite);
+          const params=makeDerivedParameters(kind,sets);
+          parameters.open=false;
+          return params;
+        }catch(error){parameters.open=true;throw error;}
       };
       validate.onclick=()=>{
         try{checkInput(workspace.jobSnapshot());status.textContent='Inputs validated. You can run the tool.';}
