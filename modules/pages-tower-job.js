@@ -33,7 +33,7 @@ export async function install(id,{enterprise}) {
   const status=make('small',prerequisite,pane);status.setAttribute('role','status');
   const diagnostics=jobErrorPanel(pane);
   const invalidator=e=>{
-    if(!e.composedPath().some(x=>x.localName==='calcite-button'&&['Clear session','Try fictional example'].includes(x.textContent?.trim())))return;
+    if(!e.composedPath().some(x=>x.localName==='calcite-button'&&x.id==='clear-session'))return;
     sessionGeneration++;
     clearedInput=window.__app['cdr-tower-import-coverage']?.getInputs?.();
     diagnostics.clear();status.textContent=prerequisite;

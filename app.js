@@ -3,10 +3,10 @@ import { DEFAULT_OUTPUT_WKID, jobs, jobOutputNames, readJobResults, optionalOutp
 import { JobDiagnostic, arcgisMessages, diagnosticRedactor } from './modules/job-diagnostics.js';
 
 const modules = [
-  'cdr-workspace','cdr-layout','cdr-quick-start','cdr-control-fixes',
+  'cdr-workspace','cdr-layout','cdr-control-fixes',
   'cdr-map-labels','cdr-visual-polish','cdr-local-workspace','cdr-workflow-width',
   'cdr-popup-source-details','cdr-timeline-map-sync',
-  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail','pages-portal-layers','pages-save-session'
+  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail','pages-portal-layers','pages-layer-list','pages-save-session'
 ];
 const startup = document.querySelector('#startup-status');
 const workspace = document.querySelector('#workspace');

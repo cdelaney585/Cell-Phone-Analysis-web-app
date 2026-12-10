@@ -11,8 +11,9 @@
 <script type="module" src="./app.js"></script>
 </head>
 <body>
-<header><div><h1 class="app-title"><calcite-icon icon="antenna-height" scale="m" aria-hidden="true"></calcite-icon>Cell Phone Analysis</h1><p id="deployment-label">GitHub Pages · Fictional demo</p></div><div class="portal-session-actions"><calcite-button id="portal-sign-in" hidden>Sign in to ArcGIS Enterprise</calcite-button></div></header>
+<header><div><h1 class="app-title"><svg class="app-tower-icon" width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3v7m-3-4h6M6 26l8-17 8 17M8.2 21h11.6M10.5 16h7M9 21l8.5-5M19 21l-8.5-5M4 26h20"/><rect x="7" y="4" width="3.5" height="7" rx=".7"/><rect x="17.5" y="4" width="3.5" height="7" rx=".7"/></svg>Cell Phone Analysis</h1><p id="deployment-label">GitHub Pages · Fictional demo</p></div><div class="portal-session-actions"><calcite-button id="portal-sign-in" hidden>Sign in to ArcGIS Enterprise</calcite-button></div></header>
 <div id="gp-progress" role="status" aria-live="polite" aria-atomic="true"><span></span></div>
+<div id="session-status" role="status" aria-atomic="true" hidden></div>
 <p id="startup-status" role="status">Loading the map and workspace…</p>
 <div id="workspace" hidden>
 <nav id="workflow-rail" aria-label="Case workflows" hidden>
@@ -28,8 +29,8 @@
   <calcite-panel heading="Case workflow">
     <div class="panel-body"></div>
     <section id="workflow-layers" class="panel-body" aria-label="Map layers" hidden>
-      <p>Show or hide layers on the 2D map. Portal layers are for reference only.</p>
-      <arcgis-layer-list reference-element="analysis-map" visibility-appearance="checkbox"></arcgis-layer-list>
+      <p>Check layers to show them on the 2D map. Drag to change the drawing order, or open <strong>Layer details</strong> to adjust transparency. Portal layers are for reference only.</p>
+      <arcgis-layer-list-next id="analysis-layer-list" visibility-appearance="checkbox" drag-enabled min-drag-enabled-items="2" show-filter min-filter-items="5" filter-placeholder="Filter layers" show-errors></arcgis-layer-list-next>
     </section>
   </calcite-panel>
 </aside>

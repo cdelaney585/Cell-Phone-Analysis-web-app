@@ -6,7 +6,7 @@ body{font:14px system-ui,sans-serif;display:flex;flex-direction:column;backgroun
 header{padding:12px 18px;border-bottom:1px solid var(--calcite-color-border-2,#536070);display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:20px;margin:0}
 .app-title{display:flex;align-items:center;gap:var(--app-space-tight)}
-.app-title calcite-icon{flex:none;color:var(--calcite-color-brand,currentColor)}
+.app-tower-icon{flex:none;color:var(--calcite-color-brand,currentColor)}
 header p{margin:.25rem 0 0;color:var(--calcite-color-text-2,#b0bac6)}
 body > header{justify-content:flex-start;flex-wrap:wrap}
 .portal-session-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px}
@@ -19,6 +19,8 @@ body > header{justify-content:flex-start;flex-wrap:wrap}
 #gp-progress[data-running]::before{content:"";width:10px;height:10px;flex:none;border:2px solid var(--calcite-color-border-1);border-top-color:var(--calcite-color-brand);border-radius:50%;animation:gp-spin .85s linear infinite}
 @keyframes gp-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#gp-progress[data-running]::before{animation:none;background:var(--calcite-color-brand)}}
+#session-status{padding:6px 18px;border-bottom:1px solid var(--calcite-color-border-2);overflow-wrap:anywhere}
+#session-status[data-error]{color:var(--calcite-color-status-danger)}
 #startup-status{padding:0 18px}
 #workspace{display:grid;flex:1;min-height:0;grid-template-columns:80px minmax(270px,344px) minmax(0,1fr) minmax(250px,350px) 72px;grid-template-rows:minmax(0,1fr) auto;grid-template-areas:'workflow left map right rail' 'workflow left footer right rail'}
 #workspace.review-closed{grid-template-columns:80px minmax(270px,344px) minmax(0,1fr) 0 72px}
@@ -45,7 +47,10 @@ arcgis-map{width:100%;height:100%;display:block}
 #workflow-rail button{flex:none}
 .workflow-availability{margin:0;color:var(--calcite-color-text-2)}
 #workflow-layers p{margin:0 0 var(--app-space-tight);color:var(--calcite-color-text-2);font-size:13px;line-height:1.45}
-#workflow-layers arcgis-layer-list{display:block;width:100%}
+#analysis-layer-list{display:block;width:100%}
+.layer-list-details{display:grid;gap:8px;padding:12px}
+.layer-list-details :is(p,calcite-label){margin:0}
+.layer-list-details input[type=range]{width:100%;margin:0;accent-color:var(--calcite-color-brand)}
 .scene-timeline{display:grid;gap:8px;padding:10px 0 4px}
 .scene-timeline-caption{font-size:13px;font-weight:600}
 .scene-timeline calcite-slider{display:block;min-width:0;width:100%}

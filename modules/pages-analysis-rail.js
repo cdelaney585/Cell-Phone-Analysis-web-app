@@ -16,7 +16,7 @@ export function install(id,{enterprise}={}) {
     if(!['tracks','time'].includes(key)||enterprise?.available(key))continue;
     const info=document.createElement('p');
     info.className='workflow-availability';
-    info.textContent=key==='time'?'Generating 3D time points requires a configured ArcGIS Enterprise service. You can still view the fictional example in 3D.':'Generating 2D tracks requires a configured ArcGIS Enterprise service.';
+    info.textContent=key==='time'?'Generating 3D time points requires a configured ArcGIS Enterprise service.':'Generating 2D tracks requires a configured ArcGIS Enterprise service.';
     section.firstElementChild.append(info);
     module.onTeardown(()=>info.remove());
   }
@@ -74,11 +74,7 @@ export function install(id,{enterprise}={}) {
   active.setAttribute('role','status');
   const appearance=document.createElement('div');
   const restoreThemeControl=window.__app['cdr-control-fixes']?.moveThemeControl(appearance);
-  const quickActions=workflowPane.querySelector('[data-case-quick-actions]');
-  const quickHome=quickActions?.parentElement;
-  const quickNext=quickActions?.nextSibling;
   settings.append(appearance,label,select,help,active);
-  if(quickActions)settings.append(quickActions);
   const unmountMappingSettings=mountMappingSettings(settings);
   module.onTeardown(unmountMappingSettings);
   const syncSettings=()=>{
@@ -125,7 +121,6 @@ export function install(id,{enterprise}={}) {
     window.removeEventListener(displayTimeChange,syncSettings);
     window.removeEventListener('focus',refreshSystemTimeZone);
     restoreThemeControl?.();
-    if(quickHome)quickHome.insertBefore(quickActions,quickNext);
     settings.remove();
     reviewBody.hidden=false;
     for(const button of Object.values(tools))button.onclick=null;
