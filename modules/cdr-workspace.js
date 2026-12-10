@@ -17,6 +17,10 @@ const button=(p,t,fn,appearance='outline')=>{const e=make('calcite-button',t,p);
 const block=(p,title,description,open=false)=>{const b=make('calcite-block',null,p);b.heading=title;b.description=description;b.open=open;return [b,grid(b)]};
 const message=document.getElementById('session-status');const announce=(t,err=false)=>{message.hidden=!t;message.toggleAttribute('data-error',err);message.textContent=t;if(t&&err)recordSessionAction('Workspace','Action could not be completed')};mod.onTeardown(()=>announce(''));
 const [b1,p1]=block(left,'Load towers','Sites and coverage sectors',true),[b2,p2]=block(left,'Call matching','Match call records to tower sectors by cell ID'),[b3,p3]=block(left,'Print','Annotate the map or print a 2D report');
+for(const steps of [p1,p2]){
+  steps.classList.add('workflow-step-list');
+  steps.style.removeProperty('gap');
+}
 const mapControls=document.getElementById('workflow-layers');
 const [bTracks]=block(mapControls,'2D track results','Lines show call order, not travel routes');
 const [bTime]=block(mapControls,'3D time results','Height represents elapsed time, not elevation');
@@ -39,7 +43,7 @@ function fileUI(p,k,keys,label,options,callValidation){
   const validateButton=callValidation?button(callValidation,'Validate parameters',()=>validateCalls?.(),'solid'):null;
   if(validateButton)validateButton.disabled=true;
   const resetCallValidation=()=>{if(validateButton){validateCalls=undefined;validateButton.disabled=true;validationStatus.textContent='Choose a call spreadsheet first.';}};
-  const picker=drop(p,label,'.csv',false,async ([file])=>{
+  drop(p,label,'.csv',false,async ([file])=>{
     const mine=++generation;
     form?.remove();form=undefined;
     delete state.files[k];delete maps[k];
@@ -134,22 +138,22 @@ function fileUI(p,k,keys,label,options,callValidation){
     }
   }, isCalls ? 'CSV containing the call records to match against the tower sectors.' : 'CSV containing tower-sector identifiers, coordinates, and any available coverage values.');
   if(isCalls){
-    picker.after(options,callValidation);
+    p.after(options,callValidation);
     resetCallForm=()=>{generation++;invalidateCalls();resetCallValidation();setTowerLayersVisible(true);form?.remove();form=undefined;options.open=false;delete maps.calls;};
   }
 }
-const towerOptions=make('details');towerOptions.className='tower-options';make('summary','3. Validate parameters',towerOptions);const towerColumns=make('div',null,towerOptions);towerColumns.dataset.towerColumns='';
-make('h3','1. Choose tower spreadsheet',p1).className='tower-step-title';
-fileUI(p1,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet (.csv)',towerOptions);let resetCallForm;
-const callDetails=make('details');callDetails.className='tower-options call-options';callDetails.dataset.callOptions='';
-make('h3','1. Choose call spreadsheet',p2).className='tower-step-title';
+const towerOptions=make('details');towerOptions.className='tower-options tower-step';make('summary','3. Validate parameters',towerOptions);const towerColumns=make('div',null,towerOptions);towerColumns.dataset.towerColumns='';
+const towerUpload=grid(p1);towerUpload.className='tower-step';make('h3','1. Choose tower spreadsheet',towerUpload).className='tower-step-title';
+fileUI(towerUpload,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet (.csv)',towerOptions);let resetCallForm;
+const callDetails=make('details');callDetails.className='tower-options call-options tower-step';callDetails.dataset.callOptions='';
+const callUpload=grid(p2);callUpload.className='tower-step';make('h3','1. Choose call spreadsheet',callUpload).className='tower-step-title';
 make('summary','2. Review call parameters',callDetails);
 text(callDetails,'Review the mapped columns and any optional settings. Use the same cell ID scheme as your tower spreadsheet. In Settings → Time zone, choose the zone for timestamps without a UTC offset before validating.').className='tower-step-help';
 make('div',null,callDetails).dataset.callColumns='';
 const callValidation=make('section');callValidation.className='tower-step enterprise-job';
 make('h3','3. Validate parameters',callValidation).className='tower-step-title';
-fileUI(p2,'calls',['id','site','sector','network','time','sub','dest'],'Choose call spreadsheet (.csv)',callDetails,callValidation);
-text(p1,'Export Excel sheets as UTF-8 CSV.');p1.append(towerOptions);text(towerOptions,'Review the mapped columns and sector coverage settings, then select Validate parameters.').className='tower-step-help';towerOptions.querySelector('summary').after(towerOptions.lastElementChild);
+fileUI(callUpload,'calls',['id','site','sector','network','time','sub','dest'],'Choose call spreadsheet (.csv)',callDetails,callValidation);
+text(towerUpload,'Export Excel sheets as UTF-8 CSV.');p1.append(towerOptions);text(towerOptions,'Review the mapped columns and sector coverage settings, then select Validate parameters.').className='tower-step-help';towerOptions.querySelector('summary').after(towerOptions.lastElementChild);
 const taskNames=['sites','calls','lines','tracks','time'];const titleMap={sites:'Tower sites',sector:'Tower sectors',lines:'Sector lines',calls:'Call records',callSectors:'Call sectors',estimated:'Provider-estimated call locations',bands:'Timing advance bands',tracks:'Call sequence',time:'3D time results',notes:'Case annotations'};const styles={sites:{type:'simple-marker',color:'#5de2db',style:'diamond',size:9,outline:{color:'#163034',width:1.5}},sector:{type:'simple-fill',color:[48,205,204,0.13],outline:{color:[48,205,204,0.78],width:1.4}},callSectors:{type:'simple-fill',color:[255,177,75,0.13],outline:{color:[255,177,75,0.8],width:1}},estimated:{type:'simple-marker',style:'square',size:9,color:'#ed9bfb',outline:{color:'#3d1d49',width:1}},bands:{type:'simple-fill',color:[224,135,244,0.22],outline:{color:'#e59cf8',width:1.5}},lines:{type:'simple-line',color:'#53e0dd',width:1.5,style:'dash'},tracks:{type:'simple-line',color:'#f8b355',width:2},time:{type:'simple-marker',style:'triangle',color:'#75d8ff',size:10,outline:{color:'#243c45',width:1}},calls:{type:'simple-marker',color:'#ffc575',size:8,outline:{color:'#2b2019',width:1.5}}};
 const layers={};for(const k of ['sector','callSectors','bands','lines','tracks','sites','calls','estimated','time','notes']){const l=new GraphicsLayer({title:titleMap[k]});layers[k]=l;map.add(l);window.__esriLayers[l.title]=l}
 const field=(attrs,k)=>attrs?.[k]??attrs?.[k.toUpperCase()];const g=(set,f)=>geometry.fromJSON({...f.geometry,spatialReference:f.geometry.spatialReference||set.spatialReference});

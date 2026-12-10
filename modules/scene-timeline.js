@@ -9,8 +9,12 @@ export function mountTimelinePlayback(parent,main,getTimes){
   const play=button('Play',()=>timer===null?start():pause());
   const next=button('Next',()=>{pause();step(1);});
   const reset=button('Full range',()=>{pause();commit(0,main.max);});
+  const options=make('details',root);options.className='timeline-options';
+  const summary=make('summary',options,'Options');
+  summary.setAttribute('aria-label','Timeline options');
+  const settings=make('div',options);settings.className='timeline-settings';
   const select=(label,choices)=>{
-    const wrap=make('label',controls,label);const el=make('select',wrap);
+    const wrap=make('label',settings,label);const el=make('select',wrap);el.setAttribute('aria-label',label);
     for(const [value,text] of choices)el.add(new Option(text,value));
     return el;
   };
@@ -18,7 +22,7 @@ export function mountTimelinePlayback(parent,main,getTimes){
   const speed=select('Playback speed',[[1500,'Slow'],[800,'Normal'],[350,'Fast']]);speed.value='800';
   parameterHelp(interval,'How much call time each step covers. Each call time steps through distinct timestamps instead of fixed-duration windows.');
   parameterHelp(speed,'How quickly playback advances to the next step. It does not change the amount of call time in a step.');
-  const help=make('p',root,'2D and 3D share a time range. Playback skips intervals without call records.');
+  const help=make('p',settings,'2D and 3D share a time range. Playback skips intervals without call records.');
   help.className='scene-timeline-help';
   let timer=null, times=getTimes(), windowTimes=null, windowInterval=null, windows=[];
   function pause(){if(timer!==null){clearInterval(timer);recordSessionAction('Timeline','Playback stopped');}timer=null;play.textContent='Play';}

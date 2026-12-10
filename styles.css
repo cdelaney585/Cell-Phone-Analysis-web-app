@@ -87,13 +87,18 @@ arcgis-map{width:100%;height:100%;display:block}
 .layer-list-details h4{margin:0;font-size:13px}
 .layer-list-details :is(p,calcite-label){margin:0}
 .layer-list-details input[type=range]{width:100%;margin:0;accent-color:var(--calcite-color-brand)}
-.scene-timeline{display:grid;gap:8px;padding:10px 0 4px}
-.scene-timeline-caption{font-size:13px;font-weight:600}
-.scene-timeline calcite-slider{display:block;min-width:0;width:100%}
-.scene-timeline-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.scene-timeline-controls label{display:inline-flex;gap:6px;align-items:center;font-size:12px}
-.scene-timeline-controls select{font:inherit;padding:4px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-2)}
-.scene-timeline-help{margin:0;font-size:12px;color:var(--calcite-color-text-2)}
+#panel-footer .panel-body{padding:6px 10px}
+.scene-timeline,.scene-timeline-controls,.timeline-settings{display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center}
+.scene-timeline-controls{gap:4px}
+.timeline-options{min-width:0}
+.timeline-options summary{padding:5px 4px;color:var(--calcite-color-text-1);font-size:12px;cursor:pointer}
+.timeline-options summary:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:-2px}
+.timeline-options[open]{flex:1 1 100%}
+.timeline-settings{padding-block:4px}
+.timeline-settings label{display:inline-flex;gap:6px;align-items:center;font-size:12px}
+.timeline-settings select{font:inherit;padding:4px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-2)}
+.scene-timeline-help,.timeline-result-status{flex-basis:100%;margin:0;font-size:12px;line-height:1.35;color:var(--calcite-color-text-2)}
+.timeline-legend{flex-basis:100%}
 .inline-scene-canvas .scene-call-label-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .scene-call-label-overlay > div{position:absolute;top:0;left:0;max-width:min(240px,80%);padding:3px 6px;border:1px solid #a78855;border-radius:4px;background:#17191de8;color:#fff2d7;font:600 11px/1.3 system-ui,sans-serif;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:1020px){
@@ -145,8 +150,8 @@ arcgis-map{width:100%;height:100%;display:block}
 .display-settings p{margin:0;color:var(--calcite-color-text-2);font-size:12px}
 .call-chart-heading{font-size:14px;margin:4px 0 0}
 .call-chart-note{margin:0;color:var(--calcite-color-text-2);font-size:12px}
-.tower-options{padding:8px;border:1px solid var(--calcite-color-border-2);border-radius:4px}
-.tower-options > summary{cursor:pointer;font-weight:600;padding:4px}
+.tower-options > summary{cursor:pointer;font-weight:600;padding-block:4px}
+.tower-options > summary:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
 .tower-options[open] > summary{margin-bottom:8px}
 .tower-options [data-tower-columns]:empty{display:none}
 .call-options fieldset{display:grid;gap:8px;min-inline-size:0;margin:0;padding:8px;border:1px solid var(--calcite-color-border-2);border-radius:4px}
@@ -235,6 +240,19 @@ arcgis-map{width:100%;height:100%;display:block}
 
 .parameter-tooltip{position:fixed;inset:auto;margin:0;box-sizing:border-box;max-width:min(290px,calc(100vw - 16px));padding:7px 10px;border:1px solid var(--calcite-color-border-2,#536070);border-radius:4px;background:var(--calcite-color-foreground-1,#212b36);color:var(--calcite-color-text-1,#eee);font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;box-shadow:0 3px 10px #0004}
 
-.tower-step{border:1px solid var(--calcite-color-border-2);border-radius:4px;padding:8px}
+.workflow-step-list{
+  gap:var(--app-space);
+  padding:var(--app-space);
+  min-width:0;
+  background:var(--workflow-step-gutter,var(--calcite-color-background));
+  border-radius:var(--app-radius);
+}
+.workflow-step-list > .tower-step{
+  padding:var(--app-space);
+  min-width:0;
+  border:1px solid var(--calcite-color-border-2);
+  border-radius:var(--app-radius);
+  background:var(--workflow-step-surface,var(--calcite-color-foreground-1));
+}
 .tower-step-title{font-size:14px;margin:0}
 .tower-step-help{line-height:1.4;margin:0 0 6px}
