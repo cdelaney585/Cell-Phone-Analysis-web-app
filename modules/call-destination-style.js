@@ -5,7 +5,7 @@ function destinationKey(value){
   if(!text||/^(?:n\/?a|none|null|unknown|not available|[-—]+)$/i.test(text))return '';
   return /^\+?[\d().\s-]+$/.test(text)?text.replace(/[().\s-]/g,''):text;
 }
-const destinationFields=['destination','destinationnumber','destinationphonenumber','callednumber','dialednumber','dest'];
+const destinationFields=['destination','destinationnumber','destinationphonenumber','callednumber','dialednumber','destnum','dest'];
 const field=value=>value.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function destinationOf(attributes){
   const entries=Object.entries(attributes??{});

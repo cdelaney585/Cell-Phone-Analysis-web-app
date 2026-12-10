@@ -161,6 +161,7 @@ main:has(#portal-layer-widget){container-type:size}
 .display-settings p{margin:0;color:var(--calcite-color-text-2);font-size:12px}
 .call-chart-heading{font-size:14px;margin:4px 0 0}
 .call-chart-note{margin:0;color:var(--calcite-color-text-2);font-size:12px}
+#address-search{display:block;width:100%;min-width:0}
 .tower-options > summary{cursor:pointer;font-weight:600;padding-block:4px}
 .tower-options > summary:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
 .tower-options[open] > summary{margin-bottom:8px}

@@ -1,7 +1,7 @@
 import { destinationOf } from './call-destination-style.js';
 
 const pageSize = 40;
-const byDestination = new Set(['Call records', 'Call sectors']);
+const byDestination = new Set(['Call records', 'Call sectors', 'Sector lines']);
 const compareLabels = new Intl.Collator(undefined, {numeric: true});
 
 // GraphicsLayers have per-feature symbols; the SDK legend does not support them.

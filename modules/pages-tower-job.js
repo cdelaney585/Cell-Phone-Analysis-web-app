@@ -15,7 +15,13 @@ export async function install(id,{enterprise}) {
   const options=host.querySelector('.tower-options');
   const settings=make('section',null,host);settings.className='enterprise-job tower-step';settings.dataset.towerWkid='';options.before(settings);
   make('h3','2. Select where the tower data is located',settings).className='tower-step-title';
-  make('p','Use Search on the 2D map to find the city or area covered by your tower data. Zoom to that area, then click Set WKID from map. If you know the projected WKID, you can enter it directly.',settings).className='tower-step-help';
+  make('p','Search for the city or area covered by your tower data, or pan and zoom the 2D map. Then click Set WKID from map. If you know the projected WKID, you can enter it directly.',settings).className='tower-step-help';
+  const search=document.createElement('arcgis-search');
+  search.id='address-search';
+  search.setAttribute('reference-element','analysis-map');
+  search.setAttribute('all-placeholder','Search city or address');
+  search.setAttribute('suggestions-disabled','');
+  settings.append(search);
   const pane=make('section',null,host);pane.className='enterprise-job tower-step';pane.dataset.job='sites';options.after(pane);
   make('h3','4. Run tool',pane).className='tower-step-title';
   const prerequisite=available?'Complete steps 2 and 3 before running the tower tool.':'The tower tool is not configured for this deployment. You can still validate parameters and copy the tool inputs.';
