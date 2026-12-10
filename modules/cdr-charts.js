@@ -12,19 +12,21 @@ const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const fullDays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 
 function renderWeekHeatmap(make, data){
-  const wrapper=make('div','');wrapper.className='call-heat-scroll';wrapper.tabIndex=0;
-  wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','Weekday and hour heat chart. Scroll horizontally for more hours.');
-  const table=make('table','',wrapper);table.className='call-heat-map';
+  const table=make('table','');table.className='call-heat-map';
   make('caption',`Call counts by weekday · ${data.x}`,table).className='call-heat-caption';
   const head=make('thead','',table), headings=make('tr','',head);
-  make('th','Day',headings).scope='col';
-  for(let h=0;h<24;h++)make('th',hourLabel(h),headings).scope='col';
-  const body=make('tbody','',table), max=Math.max(0,...data.values.map(row=>row.total));
+  make('th','Hour',headings).scope='col';
   for(const [i,day] of days.entries()){
-    const tr=make('tr','',body), heading=make('th',day,tr);heading.scope='row';heading.title=fullDays[i];
-    for(const {category,total} of data.values.slice(i*24,(i+1)*24)){
-      const cell=make('td',total.toLocaleString(),tr);
-      cell.title=`${fullDays[i]} ${category} · ${total.toLocaleString()} ${total===1?'call':'calls'}`;
+    const th=make('th',day,headings);th.scope='col';th.abbr=fullDays[i];
+  }
+  const body=make('tbody','',table), max=Math.max(0,...data.values.map(row=>row.total));
+  const byDayHour=new Map(data.values.map(row=>[`${row.weekday} ${row.category}`,row.total]));
+  for(let h=0;h<24;h++){
+    const hour=hourLabel(h),tr=make('tr','',body);make('th',hour,tr).scope='row';
+    for(const [i,day] of days.entries()){
+      const total=byDayHour.get(`${day} ${hour}`)??0, count=total.toLocaleString();
+      const cell=make('td',count,tr);
+      cell.title=`${fullDays[i]} ${hour} · ${count} ${total===1?'call':'calls'}`;
       if(total){
         const intensity=max===1?1:0.26+0.74*(total-1)/(max-1);
         cell.className='has-calls';cell.style.setProperty('--heat-intensity',`${Math.round(100*intensity)}%`);
@@ -72,7 +74,7 @@ export function renderCallChart(parent,mode,rows){
   const make=(tag,content,p=parent)=>{const element=document.createElement(tag);element.textContent=content;p.append(element);return element;};
   if(data.empty){make('p',data.empty);return ()=>{};}
   make('h3',data.heading).className='call-chart-heading';
-  make('p',data.note+(data.byWeekday||mode==='hour'?' Scroll across to see all hours.':'')).className='call-chart-note';
+  make('p',data.note+(mode==='hour'?' Scroll across to see all hours.':'')).className='call-chart-note';
   if(data.byWeekday){renderWeekHeatmap(make,data);return ()=>{};}
   const status=make('div','Loading chart…');status.setAttribute('role','status');
   const plot=make('div','');plot.className=`call-chart-plot${mode==='hour'?' call-chart-wide':''}`;

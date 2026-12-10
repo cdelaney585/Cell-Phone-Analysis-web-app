@@ -4,7 +4,7 @@ import { mountLayerLegend } from './layer-legend.js';
 const localDescriptions = {
   'Tower sites': 'Tower locations from the current session.',
   'Tower sectors': 'Modeled coverage, not device locations.',
-  'Sector lines': 'Lines showing the direction of tower sectors.',
+  'Sector lines': 'Direction lines for matched call sectors in the selected time range.',
   'Call sequence': 'Lines show call order, not travel routes.',
   'Call sectors': 'Calls by sector, colored by destination phone number. Gray means the destination is unavailable.',
   'Call records': 'Calls by site, colored by destination phone number. Gray means the destination is unavailable.',

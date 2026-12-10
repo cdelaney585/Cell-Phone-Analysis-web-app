@@ -233,14 +233,14 @@ main:has(#portal-layer-widget){container-type:size}
 .call-chart-plot{width:100%;min-width:0;overflow-x:auto}
 .call-chart-plot arcgis-chart{display:block;width:100%;height:330px}
 .call-chart-wide arcgis-chart{min-width:590px;height:340px}
-.call-heat-scroll{width:100%;min-width:0;overflow-x:auto}
-.call-heat-map{border-spacing:2px;font-size:11px;text-align:center}
-.call-heat-caption{text-align:left;padding:2px 0 5px;color:var(--calcite-color-text-2)}
-.call-heat-map th{white-space:nowrap;padding:2px 4px}
-.call-heat-map th:first-child{position:sticky;left:0;background:var(--calcite-color-foreground-1,#212b36);text-align:left}
-.call-heat-map td{padding:4px 3px;border-radius:2px;background:var(--calcite-color-foreground-2,#2b333e);color:var(--calcite-color-text-2)}
+.call-heat-map{width:100%;table-layout:fixed;border-spacing:2px;font-size:11px;line-height:1.25;font-variant-numeric:tabular-nums;text-align:center}
+.call-heat-caption{text-align:left;padding:2px 0 5px;color:var(--calcite-color-text-2);overflow-wrap:anywhere}
+.call-heat-map thead th:first-child{width:34px}
+.call-heat-map th,.call-heat-map td{padding:2px 0;overflow-wrap:anywhere}
+.call-heat-map tbody th{text-align:left}
+.call-heat-map td{border-radius:2px;background:var(--calcite-color-foreground-2,#2b333e);color:var(--calcite-color-text-2)}
 .call-heat-map td.has-calls{background:color-mix(in srgb,#5296c9 var(--heat-intensity),#dbeeff);color:#101828}
-.call-heat-legend{display:flex;align-items:center;gap:6px;font-size:11px}
+.call-heat-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px}
 .call-heat-zero{padding:2px 4px;background:var(--calcite-color-foreground-2,#2b333e);border-radius:2px}
 .call-heat-scale{width:48px;height:9px;border-radius:2px;background:linear-gradient(to right,#b7d7f1,#5296c9)}
 .call-heat-scale.single{width:12px;background:#5296c9}

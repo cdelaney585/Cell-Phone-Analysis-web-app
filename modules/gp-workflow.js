@@ -32,8 +32,16 @@ export function makeCallParameters(rows, sets, options={}) {
   };
 }
 
+export const sectorId=attributes=>String(attributes?.UNIQUEID??attributes?.uniqueid??'').trim();
+
+export function callSectorLineInputs(sets) {
+  // Keep the tower tool's site schema, but include only sectors in the matched polygon output.
+  const matched=new Set((sets.callSectors?.features??[]).filter(row=>row.geometry?.rings?.length).map(row=>sectorId(row.attributes)).filter(Boolean));
+  return (sets.sites?.features??[]).filter(row=>row.geometry&&matched.has(sectorId(row.attributes)));
+}
+
 export function makeDerivedParameters(kind, sets) {
-  if(kind==='lines')return {in_site_features:sets.sites};
+  if(kind==='lines')return {in_site_features:{...sets.sites,features:callSectorLineInputs(sets)}};
   const calls=sets.calls;
   if(!calls?.features?.length)throw Error('No matched call points are available.');
   const find=name=>calls.fields?.find(f=>f.name===name);

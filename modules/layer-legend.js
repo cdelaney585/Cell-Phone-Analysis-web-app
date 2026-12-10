@@ -19,6 +19,11 @@ export function mountLayerLegend({parent, layer, title, mapElement, onToggle}) {
   let legend, frame, shown = pageSize, disposed = false, version = 0, previewModule;
   const graphics = layer.type === 'graphics' ? layer.graphics : null;
   const calls = graphics && byDestination.has(title);
+  if (calls) {
+    const note = document.createElement('p');
+    note.textContent = 'Color represents the destination phone number. Gray means the destination is unavailable.';
+    disclosure.insertBefore(note, body);
+  }
 
   async function drawGraphics() {
     const request = ++version;

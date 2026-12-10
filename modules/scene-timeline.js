@@ -18,6 +18,7 @@ export function mountTimelinePlayback(parent,main,getTimes){
     for(const [value,text] of choices)el.add(new Option(text,value));
     return el;
   };
+  const mode=select('Playback mode',[['step','Step through records'],['all','Show all records at once']]);
   const interval=select('Step interval',[[0,'Each call time'],[15000,'15 seconds'],[30000,'30 seconds'],[60000,'1 minute'],[300000,'5 minutes'],[900000,'15 minutes'],[3600000,'1 hour']]);
   const speed=select('Playback speed',[[1500,'Slow'],[800,'Normal'],[350,'Fast']]);speed.value='800';
   parameterHelp(interval,'How much call time each step covers. Each call time steps through distinct timestamps instead of fixed-duration windows.');
@@ -28,7 +29,8 @@ export function mountTimelinePlayback(parent,main,getTimes){
   function pause(){if(timer!==null){clearInterval(timer);recordSessionAction('Timeline','Playback stopped');}timer=null;play.textContent='Play';}
   function sync(){
     const current=getTimes();if(current!==times){times=current;pause();}
-    for(const el of [previous,play,next,reset,interval,speed])el.disabled=main.disabled;
+    for(const el of [previous,play,next,reset,mode,interval])el.disabled=main.disabled;
+    speed.disabled=main.disabled||mode.value==='all';
   }
   function commit(lo,hi){
     main.minValue=lo;main.maxValue=hi;
@@ -56,13 +58,19 @@ export function mountTimelinePlayback(parent,main,getTimes){
     commit(...target);return true;
   }
   function start(){
-    if(main.disabled||!steps().length)return;
+    if(main.disabled||!times.length)return;
+    if(mode.value==='all'){
+      commit(0,main.max);
+      recordSessionAction('Timeline','Play showed all records');
+      return;
+    }
     if(!step(1))commit(...steps()[0]);
     if(steps().length===1)return;
     play.textContent='Pause';
     timer=setInterval(()=>{if(root.closest('[hidden]')||!step(1))pause();},Number(speed.value));
   }
   main.addEventListener('calciteSliderInput',pause);
+  mode.addEventListener('change',()=>{pause();sync();});
   interval.addEventListener('change',pause);
   speed.addEventListener('change',()=>{if(timer!==null){pause();play.textContent='Pause';timer=setInterval(()=>{if(root.closest('[hidden]')||!step(1))pause();},Number(speed.value));}});
 
