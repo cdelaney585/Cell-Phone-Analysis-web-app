@@ -4,13 +4,14 @@ const validZone=zone=>{
   if(typeof zone!=='string'||!zone||/^[+-]/.test(zone))return false;
   try{new Intl.DateTimeFormat('en',{timeZone:zone});return true;}catch{return false;}
 };
-let preference='system', activeZone, display, parts;
+let preference='system', activeZone, display, parts, mapLabelTime;
 try{const saved=localStorage.getItem(storageKey);if(validZone(saved))preference=saved;}catch{}
 function refreshFormatters(){
   const zone=preference==='system'?systemZone():preference;
   if(zone===activeZone)return false;
   display=new Intl.DateTimeFormat(undefined,{timeZone:zone,year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'shortOffset'});
   parts=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',hourCycle:'h23',weekday:'short'});
+  mapLabelTime=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   activeZone=zone;
   return true;
 }
@@ -20,6 +21,11 @@ export const displayTimeZone=()=>activeZone;
 export const displayTimeLabel=()=>preference==='system'?`System time (${activeZone})`:activeZone;
 export const supportedTimeZones=()=>[...new Set([systemZone(),...(Intl.supportedValuesOf?.('timeZone')??[]),...(preference==='system'?[]:[preference])])].filter(zone=>zone!=='UTC').sort();
 export const formatDisplayTime=ms=>Number.isFinite(ms)&&Math.abs(ms)<=8.64e15?display.format(ms):'—';
+export function formatMapLabelTime(ms){
+  if(!Number.isFinite(ms)||Math.abs(ms)>8.64e15)return '—';
+  const {month,day,year,hour,minute,second}=Object.fromEntries(mapLabelTime.formatToParts(ms).map(({type,value})=>[type,value]));
+  return `${month}/${day}/${year}, ${hour}:${minute}:${second}`;
+}
 export function displayWeekdayHour(ms){
   if(!Number.isFinite(ms)||Math.abs(ms)>8.64e15)return {};
   let weekday,hour;

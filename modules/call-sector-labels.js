@@ -1,4 +1,4 @@
-import { formatDisplayTime } from './display-time.js';
+import { formatMapLabelTime } from './display-time.js';
 
 const value=(attributes,...names)=>{
   for(const name of names){
@@ -20,7 +20,7 @@ export function callLabel(a,row,ts=time(a)){
     duration=end>=ts?(end-ts)/1000:NaN;
   }
   const destText=dest==null?'Not available':String(dest).replace(/\s+/g,' ').trim();
-  return `To: ${destText} · ${Number.isFinite(duration)?`${duration.toLocaleString(undefined,{maximumFractionDigits:3})} s`:'Duration unavailable'}\n${formatDisplayTime(ts)}`;
+  return `To: ${destText} · ${Number.isFinite(duration)?`${duration.toLocaleString(undefined,{maximumFractionDigits:3})} s`:'Duration unavailable'}\n${formatMapLabelTime(ts)}`;
 }
 
 // Sector polygon object IDs need not match the call-point object IDs.
@@ -51,5 +51,5 @@ export function sectorLabelEntries(set,rows,lo,hi,anchorFor){
   }};
 }
 
-export const sectorTextStyle={type:'text',color:'#fff2d7',haloColor:'#17191d',haloSize:1.5,font:{size:10,weight:'bold'},verticalAlignment:'middle'};
+export const sectorTextStyle={type:'text',color:'#fff2d7',haloColor:'#17191d',haloSize:1.25,font:{size:8,weight:'bold'},horizontalAlignment:'left',verticalAlignment:'middle',xoffset:8,yoffset:4};
 

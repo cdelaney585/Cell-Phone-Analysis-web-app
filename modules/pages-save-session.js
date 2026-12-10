@@ -7,6 +7,7 @@ export function install(id,{enterprise}){
   const make=(tag,parent,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;};
   const open=make('calcite-button',document.querySelector('#portal-sign-in').parentElement,'Save session');
   open.id='save-session';open.appearance='outline';
+  document.getElementById('clear-session')?.before(open);
   const dialog=make('calcite-dialog',document.body);
   dialog.id='save-session-dialog';dialog.heading='Save session to Portal';dialog.width='m';dialog.modal=true;
   const form=make('form',dialog);

@@ -1,7 +1,6 @@
-export function mountSceneTimeline(parent,main,getTimes){
+export function mountTimelinePlayback(parent,main,getTimes){
   const make=(tag,parent,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;};
-  const root=make('section',parent);root.className='scene-timeline';root.setAttribute('aria-label','3D timeline');
-  root.hidden=true;
+  const root=make('section',parent);root.className='scene-timeline';root.setAttribute('aria-label','Timeline playback');
   const controls=make('div',root);controls.className='scene-timeline-controls';
   const button=(label,action)=>{const el=make('calcite-button',controls,label);el.scale='s';el.appearance='outline';el.addEventListener('click',action);return el;};
   const previous=button('Previous',()=>{pause();step(-1);});
@@ -53,12 +52,12 @@ export function mountSceneTimeline(parent,main,getTimes){
     if(!step(1))commit(...steps()[0]);
     if(steps().length===1)return;
     play.textContent='Pause';
-    timer=setInterval(()=>{if(root.hidden||!step(1))pause();},Number(speed.value));
+    timer=setInterval(()=>{if(root.closest('[hidden]')||!step(1))pause();},Number(speed.value));
   }
   main.addEventListener('calciteSliderInput',pause);
   interval.addEventListener('change',pause);
-  speed.addEventListener('change',()=>{if(timer!==null){pause();play.textContent='Pause';timer=setInterval(()=>{if(root.hidden||!step(1))pause();},Number(speed.value));}});
+  speed.addEventListener('change',()=>{if(timer!==null){pause();play.textContent='Pause';timer=setInterval(()=>{if(root.closest('[hidden]')||!step(1))pause();},Number(speed.value));}});
 
   sync();
-  return {sync,setVisible(visible){root.hidden=!visible;if(!visible)pause();},destroy(){pause();main.removeEventListener('calciteSliderInput',pause);root.remove();}};
+  return {sync,pause,destroy(){pause();main.removeEventListener('calciteSliderInput',pause);root.remove();}};
 }

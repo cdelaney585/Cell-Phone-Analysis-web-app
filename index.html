@@ -11,7 +11,7 @@
 <script type="module" src="./app.js"></script>
 </head>
 <body>
-<header><div><h1>Cell Phone Analysis</h1><p id="deployment-label">GitHub Pages · Fictional demo</p></div><div class="portal-session-actions"><calcite-button id="portal-sign-in" hidden>Sign in to ArcGIS Enterprise</calcite-button></div></header>
+<header><div><h1 class="app-title"><calcite-icon icon="antenna-height" scale="m" aria-hidden="true"></calcite-icon>Cell Phone Analysis</h1><p id="deployment-label">GitHub Pages · Fictional demo</p></div><div class="portal-session-actions"><calcite-button id="portal-sign-in" hidden>Sign in to ArcGIS Enterprise</calcite-button></div></header>
 <div id="gp-progress" role="status" aria-live="polite" aria-atomic="true"><span></span></div>
 <p id="startup-status" role="status">Loading the map and workspace…</p>
 <div id="workspace" hidden>
@@ -20,8 +20,8 @@
   <button type="button" data-workflow="calls" aria-controls="workflow-calls" aria-expanded="false"><calcite-icon icon="table" scale="s" aria-hidden="true"></calcite-icon><span>Match calls</span></button>
   <button type="button" data-workflow="tracks" aria-controls="workflow-tracks" aria-expanded="false"><calcite-icon icon="line" scale="s" aria-hidden="true"></calcite-icon><span>2D</span></button>
   <button type="button" data-workflow="time" aria-controls="workflow-time" aria-expanded="false"><calcite-icon icon="cube" scale="s" aria-hidden="true"></calcite-icon><span>3D</span></button>
-  <button type="button" data-workflow="explore" aria-controls="workflow-explore" aria-expanded="false"><calcite-icon icon="print" scale="s" aria-hidden="true"></calcite-icon><span>Explore &amp; print</span></button>
   <button type="button" data-workflow="layers" aria-controls="workflow-layers" aria-expanded="false"><calcite-icon icon="layers" scale="s" aria-hidden="true"></calcite-icon><span>Map layers</span></button>
+  <button type="button" data-workflow="explore" aria-controls="workflow-explore" aria-expanded="false"><calcite-icon icon="print" scale="s" aria-hidden="true"></calcite-icon><span>Print</span></button>
 </nav>
 <aside id="panel-left" aria-label="Case workflow">
   <calcite-action-bar hidden></calcite-action-bar>

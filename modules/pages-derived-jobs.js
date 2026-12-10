@@ -118,8 +118,8 @@ export function install(id,{enterprise}) {
         !count?'The job returned no mappable features.':
         kind==='time'?(sceneReady?`${count} time points ready. Select 3D to view.`:sceneFailed?`${n} time points are available in 2D. Use Open 3D time view to retry without rerunning the job.`:sceneCount?`${sceneCount} time points displayed in the 3D scene.`:'No time points are visible in the 3D scene.'):
         kind==='calls'?`${n} matched call points. Check Records for unmatched calls in the current time range.`:`${n} output features added to the map.`;
-      if(count&&kind!=='time')status.textContent+=zoomed?' Zoomed to results.':' Could not zoom automatically. Use Zoom to results.';
-      if(kind==='calls'&&mode!=='optional')status.textContent+=' Tower sites and Tower sectors are hidden. Show them again in Map layers.';
+      if(count&&kind!=='time')status.textContent+=zoomed?' Zoomed to results.':' Could not zoom automatically.';
+      if(kind==='calls'&&mode!=='optional')status.textContent+=' Tower sites, Tower sectors, and Sector lines are hidden. Show them again in Map layers.';
       if(kind==='calls'&&results.out_timing_advance_bands){
         const bands=workspace.jobGeometryCount('bands');
         status.textContent+=bands?` ${bands.toLocaleString()} timing advance ${bands===1?'band':'bands'} added to the map.`:' ArcGIS returned no mappable timing advance bands.';
