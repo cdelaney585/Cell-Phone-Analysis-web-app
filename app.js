@@ -32,7 +32,7 @@ window.__prowork = {
 
 function approvedHttps(raw) {
   const url=new URL(raw);
-  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('Use approved HTTPS URLs without credentials or query strings.');
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('Use approved HTTPS URLs without credentials, query strings, or fragments.');
   return url;
 }
 
@@ -56,18 +56,18 @@ async function enableEnterprise() {
   let signedIn = false;
   async function refresh() {
     signedIn = await identity.checkSignInStatus(sharing).then(()=>true,()=>false);
-    signIn.textContent = signedIn ? 'Signed in to Portal' : 'Sign in to Portal';
+    signIn.textContent = signedIn ? 'Signed in to ArcGIS Enterprise' : 'Sign in to ArcGIS Enterprise';
     signIn.disabled = signedIn;
     window.dispatchEvent(new Event('cdr-portal-session-change'));
   }
   signIn.addEventListener('click',async()=>{
     signIn.loading=true;
     try { await identity.getCredential(sharing); await refresh(); }
-    catch { signIn.textContent='Retry Portal sign-in'; }
+    catch { signIn.textContent='Retry sign-in'; }
     finally { signIn.loading=false; }
   });
   await refresh();
-  document.querySelector('#deployment-label').textContent='ArcGIS Enterprise · Investigator sign-in required';
+  document.querySelector('#deployment-label').textContent='ArcGIS Enterprise · Sign in to run server tools';
   let active=false;
   const jobStatus=value=>{
     if(/^esriJob[A-Za-z]+$/.test(value||''))return value;
@@ -75,24 +75,24 @@ async function enableEnterprise() {
     return {submitted:'esriJobSubmitted',waiting:'esriJobWaiting',executing:'esriJobExecuting',succeeded:'esriJobSucceeded',failed:'esriJobFailed',cancelled:'esriJobCancelled',canceled:'esriJobCanceled','timed-out':'esriJobTimedOut',deleted:'esriJobDeleted'}[key]??null;
   };
   async function exclusive(fn) {
-    if (active) throw Error('Another ArcGIS job is already running in this tab.');
+    if (active) throw Error('Wait for the current ArcGIS job to finish.');
     active=true;
     try {return await fn();} finally {active=false;}
   }
   async function requireSignIn() {
     if(!signedIn||!await identity.checkSignInStatus(sharing).then(()=>true,()=>false)) {
-      await refresh();throw Error('Sign in to Portal before running this tool.');
+      await refresh();throw Error('Sign in to ArcGIS Enterprise before running this tool.');
     }
   }
   async function retrieve(kind,job,redact,results,onStatus,outputs) {
-    onStatus(`Job ${job.jobId} succeeded. Retrieving results…`);
+    onStatus(`Job ${job.jobId} complete. Retrieving results…`);
     const {failed}=await readJobResults(kind,tasks[kind],job,request,results,outputs);
     // Return snapshots so a later retry cannot mutate outputs already applied.
     if(!failed.length)return {...results};
     const outputNames=failed.map(([key])=>key);
     const optionalOnly=kind==='calls'&&jobs.calls.outputs.every(key=>Object.hasOwn(results,key))&&
       outputNames.every(key=>Object.hasOwn(callOptionalOutputLabels,key));
-    const err=new JobDiagnostic(optionalOnly?`Optional output unavailable: ${outputNames.map(key=>callOptionalOutputLabels[key]).join(', ')}. Retry result retrieval without rerunning call matching.`:`Job ${job.jobId} succeeded, but ${outputNames.join(', ')} could not be retrieved.`,{
+    const err=new JobDiagnostic(optionalOnly?`Optional output unavailable: ${outputNames.map(key=>callOptionalOutputLabels[key]).join(', ')}. Retry retrieval without rerunning call matching.`:`Job ${job.jobId} succeeded, but ${outputNames.join(', ')} could not be retrieved.`,{
       tool:jobs[kind].name,stage:'Result retrieval',jobId:job.jobId,status:'esriJobSucceeded',failed:outputNames,
       messages:failed.flatMap(([key,cause])=>{const lines=arcgisMessages(cause,redact);return [`${key}:`,...(lines.length?lines:['No readable response from ArcGIS. Check connectivity, CORS, or whether the result has expired.'])];})
     });
@@ -101,7 +101,7 @@ async function enableEnterprise() {
     throw err;
   }
   async function runJob(kind,parameters,onStatus) {
-    if (!tasks[kind]) throw Error('This tool is not configured for this deployment.');
+    if (!tasks[kind]) throw Error('This tool is unavailable on this deployment.');
     return exclusive(async()=>{
       await requireSignIn();
       const redact=diagnosticRedactor(parameters),tool=jobs[kind].name;
@@ -127,7 +127,7 @@ async function enableEnterprise() {
         await job.waitForJobCompletion({interval:3000,statusCallback:info=>{
           lastStatus=jobStatus(info.jobStatus)||lastStatus;
           latestMessages=[...new Set([...latestMessages,...arcgisMessages({messages:info.messages},redact)])].slice(-60);
-          const stage={esriJobSubmitted:'Queued',esriJobWaiting:'Waiting for a server worker',esriJobExecuting:'Processing',esriJobSucceeded:'Processing complete'}[lastStatus]??'Checking job status';
+          const stage={esriJobSubmitted:'Queued',esriJobWaiting:'Waiting to run',esriJobExecuting:'Processing',esriJobSucceeded:'Processing complete'}[lastStatus]??'Checking job status';
           onStatus(`${stage} · Job ${job.jobId}`);
         }});
       } catch(error) {
@@ -156,7 +156,7 @@ async function enableEnterprise() {
     available:kind=>Boolean(tasks[kind]),
     runJob,
     async run(input,wkid=DEFAULT_OUTPUT_WKID,onStatus) {
-      if (!Number.isSafeInteger(wkid) || wkid<=0 || new SpatialReference({wkid}).isGeographic) throw Error('Enter an appropriate projected output WKID, such as 3857 for Web Mercator.');
+      if (!Number.isSafeInteger(wkid) || wkid<=0 || new SpatialReference({wkid}).isGeographic) throw Error('Enter a WKID for a projected coordinate system, such as 3857 for Web Mercator.');
       return runJob('sites',{...input,out_coordinate_system:{wkid}},onStatus);
     }
   };
@@ -178,6 +178,6 @@ async function start() {
   }
   startup.hidden=true;
 }
-const timer=setTimeout(()=>{startup.textContent='The map is taking longer than expected. Check access to the ArcGIS SDK and basemap services.';},20000);
-start().catch(error=>{startup.hidden=false;startup.textContent='The workspace could not start. Reload the page and verify access to the ArcGIS SDK.';console.error('Workspace startup failed:',error);}).finally(()=>clearTimeout(timer));
+const timer=setTimeout(()=>{startup.textContent='The map is slow to load. Check access to the ArcGIS SDK and basemap services.';},20000);
+start().catch(error=>{startup.hidden=false;startup.textContent='The workspace could not start. Check access to the ArcGIS SDK, then reload.';console.error('Workspace startup failed:',error);}).finally(()=>clearTimeout(timer));
 addEventListener('pagehide',event=>{if(!event.persisted)for(const cleanup of cleanups.reverse())try{cleanup();}catch{/* page closing */}});

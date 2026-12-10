@@ -37,7 +37,7 @@ export function readOptionalCallValues(record, row, {columns={},ids={},inputTime
     }
     extra[name]=value;
   }
-  if((extra.EstimatedX==null)!==(extra.EstimatedY==null))throw Error(`CSV row ${row}: supply both estimated location coordinates or leave both blank.`);
+  if((extra.EstimatedX==null)!==(extra.EstimatedY==null))throw Error(`CSV row ${row}: enter both estimated coordinates or leave both blank.`);
   for(const [type,label] of additionalIdTypes){
     if(!ids[type])continue;
     const value=record[ids[type]]||null;
@@ -51,10 +51,10 @@ export function readOptionalCallValues(record, row, {columns={},ids={},inputTime
 export function callOptionParameters({columns={},convertUtc=false,wkid='4326',unit='',band='',width='',widthUnit='esriMeters'}={}) {
   const p={convert_utc:convertUtc};
   const x=Boolean(columns.location_x_field),y=Boolean(columns.location_y_field);
-  if(x!==y)throw Error('Map both estimated location columns or leave both unused.');
+  if(x!==y)throw Error('Map both estimated X and Y columns or leave both unmapped.');
   if(x){
     const n=Number(wkid);
-    if(!Number.isSafeInteger(n)||n<=0)throw Error('Enter a positive integer WKID for estimated locations.');
+    if(!Number.isSafeInteger(n)||n<=0)throw Error('Enter a positive whole-number WKID for the estimated coordinates.');
     p.location_coordinate_system={wkid:n};
   }
   if(columns.start_timing_distance_field||columns.end_timing_distance_field){
@@ -67,7 +67,7 @@ export function callOptionParameters({columns={},convertUtc=false,wkid='4326',un
       p.timing_band_width_type=band;
       if(band==='Custom'){
         const distance=Number(width);
-        if(!Number.isFinite(distance)||distance<=0||!distanceUnits.some(([,value])=>value===widthUnit))throw Error('Enter a positive custom band width and choose its unit.');
+        if(!Number.isFinite(distance)||distance<=0||!distanceUnits.some(([,value])=>value===widthUnit))throw Error('Enter a custom band width greater than 0 and select a unit.');
         p.timing_band_width={distance,units:widthUnit};
       }
     }
@@ -91,11 +91,11 @@ export function buildCallOptions(parent, headers, defaults={}) {
     const control=add('input','',add('label',label,group));control.type=type;control.value=value;return control;
   };
   const column=(group,label,key)=>select(group,label,[['','Not used'],...headers.map(h=>[h,h])],defaults[key]||'');
-  const idGroup=group('Additional cell-sector IDs','These columns are separate from the primary cell ID used to match the tower records.');
+  const idGroup=group('Additional cell-sector IDs','These IDs do not replace the primary cell ID used to match towers.');
   const ids=Object.fromEntries(additionalIdTypes.map(([key,label])=>[key,column(idGroup,label,`extra_${key}`)]));
-  const time=group('Call timing','Offset-free timestamps use the app time zone. Repeated clock times use the first occurrence; skipped times move forward by the clock change. An explicit offset overrides both.');
+  const time=group('Call timing','Without a UTC offset, the app uses its time zone. It picks the earlier occurrence of repeated times and shifts skipped times forward by the size of the clock change.');
   const dateOrder=select(time,'Numeric date order',[['','Auto-detect from the CSV'],['mdy','Month / Day / Year'],['dmy','Day / Month / Year']]);
-  const coords=group('Provider-estimated location','Use the coordinate system of the CSV values, not the map.');
+  const coords=group('Provider-estimated location','Use the coordinate system of the CSV, not the map.');
   const timing=group('Timing advance');
   const sections=[time,time,coords,coords,timing,timing];
   const columns=Object.fromEntries(optionalCallFields.map(([key,,label],i)=>[key,column(sections[i],label,key)]));

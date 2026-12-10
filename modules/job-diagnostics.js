@@ -51,7 +51,7 @@ export function jobErrorPanel(parent) {
   const details=make('details','',parent);details.hidden=true;
   make('summary','ArcGIS error details',details);
   const report=make('pre','',details);report.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit';
-  make('p','Review these details and share them only through your approved support channel. Server messages can contain sensitive text.',details);
+  make('p','Server messages may contain sensitive text. Review them before sharing, and use only your approved support channel.',details);
   const copy=make('calcite-button','Copy error details',details);copy.scale='s';copy.appearance='outline';
   const copyState=make('p','',details);copyState.setAttribute('role','status');
   const retry=make('calcite-button','Retry result retrieval',parent);retry.hidden=true;retry.scale='s';retry.appearance='outline';
@@ -61,7 +61,7 @@ export function jobErrorPanel(parent) {
     catch {
       const selection=window.getSelection(), range=document.createRange();
       range.selectNodeContents(report);selection?.removeAllRanges();selection?.addRange(range);
-      copyState.textContent='Clipboard unavailable. Select and copy the details manually.';
+      copyState.textContent='Could not copy to the clipboard. Copy the details manually.';
     }
   };
   retry.onclick=()=>handler?.();
@@ -69,8 +69,8 @@ export function jobErrorPanel(parent) {
     clear(){details.hidden=true;details.open=false;report.textContent='';copyState.textContent='';retry.hidden=true;handler=null;},
     busy(value){retry.disabled=value;retry.loading=value;},
     show(error,tool,onRetry){
-      const d=error?.diagnostic??{tool,stage:'Apply results to map',messages:['The outputs could not be applied to the workspace. Check the input/result formats and reload the case if needed.']};
-      report.textContent=[`Tool: ${d.tool}`,`Stage: ${d.stage}`,`Time (UTC): ${d.time??new Date().toISOString()}`,d.jobId&&`Job ID: ${d.jobId}`,d.status&&`ArcGIS status: ${d.status}`,d.failed?.length&&`Failed output${d.failed.length===1?'':'s'}: ${d.failed.join(', ')}`,'',...(d.messages?.length?d.messages:['No additional ArcGIS messages were available to the browser.'])].filter(v=>v!==false&&v!=null&&v!==0).join('\n');
+      const d=error?.diagnostic??{tool,stage:'Apply results to map',messages:['Could not add results to the map. Check the input and output formats, then reload the case if needed.']};
+      report.textContent=[`Tool: ${d.tool}`,`Stage: ${d.stage}`,`Time (UTC): ${d.time??new Date().toISOString()}`,d.jobId&&`Job ID: ${d.jobId}`,d.status&&`ArcGIS status: ${d.status}`,d.failed?.length&&`Failed output${d.failed.length===1?'':'s'}: ${d.failed.join(', ')}`,'',...(d.messages?.length?d.messages:['No additional ArcGIS messages available.'])].filter(v=>v!==false&&v!=null&&v!==0).join('\n');
       copyState.textContent='';details.hidden=false;
       handler=error?.retry&&onRetry?()=>onRetry(error.retry):null;retry.hidden=!handler;
     }

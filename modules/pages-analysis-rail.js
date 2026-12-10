@@ -13,10 +13,10 @@ export function install(id,{enterprise}={}) {
     button, key:button.dataset.workflow, section:document.getElementById(button.getAttribute('aria-controls'))
   }));
   for(const {key,section} of workflows){
-    if(!['lines','tracks','time'].includes(key)||enterprise?.available(key))continue;
+    if(!['tracks','time'].includes(key)||enterprise?.available(key))continue;
     const info=document.createElement('p');
     info.className='workflow-availability';
-    info.textContent=key==='time'?'Running the 3D by time tool requires a configured ArcGIS Enterprise service. The fictional example can still be explored in 3D.':'Running this tool requires a configured ArcGIS Enterprise service.';
+    info.textContent=key==='time'?'Generating 3D time points requires a configured ArcGIS Enterprise service. You can still view the fictional example in 3D.':'Generating 2D tracks requires a configured ArcGIS Enterprise service.';
     section.firstElementChild.append(info);
     module.onTeardown(()=>info.remove());
   }
@@ -25,13 +25,26 @@ export function install(id,{enterprise}={}) {
       const active=kind===key;
       button.setAttribute('aria-expanded',String(active));
       section.hidden=!active;
-      section.open=active;
+      if(section.localName==='calcite-block')section.open=active;
       if(active)workflowPanel.heading=button.textContent.trim();
     }
     workflowPane.scrollTop=0;
     if(reveal&&matchMedia('(max-width: 650px)').matches)workflowPane.scrollIntoView({block:'nearest'});
   }
-  for(const {button,key} of workflows)button.onclick=()=>showWorkflow(key,true);
+  for(const {button,key} of workflows){
+    if(key==='time')button.setAttribute('aria-pressed','false');
+    button.onclick=async()=>{
+      showWorkflow(key,true);
+      if(key==='tracks')reviewController.closeScene();
+      if(key!=='time')return;
+      if(button.getAttribute('aria-pressed')!=='true'&&footer.hidden)showTimeline(true);
+      const pending=reviewController.toggleScene();
+      if(button.getAttribute('aria-pressed')==='true'&&matchMedia('(max-width: 650px)').matches){
+        document.getElementById('analysis-scene')?.scrollIntoView({block:'nearest'});
+      }
+      try{await pending;}catch(error){reviewController.announce(error.message||String(error),true);}
+    };
+  }
   showWorkflow('sites');
   workflowRail.hidden=false;
   const review=document.querySelector('#panel-right');
@@ -56,7 +69,7 @@ export function install(id,{enterprise}={}) {
   for(const zone of supportedTimeZones())select.add(new Option(zone.replaceAll('_',' '),zone));
   const help=document.createElement('p');
   help.id='display-time-zone-help';
-  help.textContent='Controls how times are displayed and how CSV timestamps without an offset are interpreted at validation. Revalidate the CSV to apply a different time zone to those inputs.';
+  help.textContent='Sets the display time zone. CSV timestamps without an offset use this zone when validated. Revalidate the CSV to reinterpret those timestamps.';
   const active=document.createElement('p');
   active.setAttribute('role','status');
   const appearance=document.createElement('div');
@@ -114,5 +127,5 @@ export function install(id,{enterprise}={}) {
     for(const {button,section} of workflows){button.onclick=null;section.hidden=false;}
     workflowPanel.heading='Case workflow';
   });
-  module.setController({});
+  module.setController({show2D(){reviewController.closeScene();showWorkflow('tracks');}});
 }

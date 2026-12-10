@@ -13,7 +13,7 @@ export function install(id,{enterprise}){
   const label=make('label',form,'Session name');label.htmlFor='save-session-name';
   const input=make('input',form);input.id=label.htmlFor;input.type='text';input.required=true;input.maxLength=60;input.autocomplete='off';
   input.setAttribute('aria-describedby','save-session-help');
-  const help=make('p',form,'Use letters, numbers, spaces, hyphens or underscores. Available outputs are saved in a new private folder in My Content. Existing items are not overwritten.');help.id='save-session-help';
+  const help=make('p',form,'Start with a letter or number. Use only letters, numbers, spaces, hyphens or underscores. Outputs are published as private layers in a new My Content folder. Existing items are not overwritten.');help.id='save-session-help';
   const preview=make('ul',form);preview.setAttribute('aria-label','Session outputs');
   const status=make('p',form);status.setAttribute('role','status');
   const results=make('ul',form);results.setAttribute('aria-label','Published items');
@@ -32,15 +32,15 @@ export function install(id,{enterprise}){
     preview.replaceChildren();
     for(const [key,prefix] of sessionOutputs){
       const n=!demo&&sets[key]?.features?.length;
-      make('li',preview,`${prefix}_${name} — ${n?`${n.toLocaleString()} feature${n===1?'':'s'}`:'will not be saved (missing or empty)'}`);
+      make('li',preview,`${prefix}_${name} — ${n?`${n.toLocaleString()} feature${n===1?'':'s'}`:'skipped (missing or empty)'}`);
     }
   }
   open.addEventListener('click',()=>{
     if(busy||!ready())return;
     attempted=false;input.value='';results.replaceChildren();status.textContent='';close.textContent='Cancel';
     const {sets,demo}=workspace.jobSnapshot();
-    if(demo)status.textContent='The fictional example is not published. Run the Enterprise tools to generate outputs.';
-    else if(!sessionOutputs.some(([key])=>sets[key]?.features?.length))status.textContent='Run the analysis tools before saving a session.';
+    if(demo)status.textContent='You cannot publish the fictional example. Run the Enterprise tools to create outputs to save.';
+    else if(!sessionOutputs.some(([key])=>sets[key]?.features?.length))status.textContent='Run the analysis tools to create outputs to save.';
     review();sync();dialog.open=true;
   });
   input.addEventListener('input',review);
@@ -51,9 +51,9 @@ export function install(id,{enterprise}){
     event.preventDefault();
     if(busy||attempted||!ready())return;
     const snapshot=workspace.jobSnapshot();
-    if(snapshot.demo){status.textContent='The fictional example is not published.';return;}
+    if(snapshot.demo){status.textContent='You cannot publish the fictional example.';return;}
     const progress=beginGpProgress();
-    if(!progress){status.textContent='Wait for the running ArcGIS job and its follow-up tools to finish before saving.';return;}
+    if(!progress){status.textContent='Wait for the ArcGIS job and any follow-up tools to finish before saving.';return;}
     busy=true;save.loading=true;save.disabled=close.disabled=input.disabled=true;
     dialog.escapeDisabled=true;dialog.closeDisabled=true;
     const report=text=>{if(!dead){status.textContent=text;progress.update('Save session',text);}};
@@ -61,7 +61,7 @@ export function install(id,{enterprise}){
     try{
       let plan;
       try{plan=prepareSession(snapshot.sets,input.value);}catch(error){final=error.message;return;}
-      report('Checking your Portal sign-in and publishing privileges…');
+      report('Checking Portal sign-in and publishing permissions…');
       const [Portal,request]=await $arcgis.import(['@arcgis/core/portal/Portal.js','@arcgis/core/request.js']);
       const portal=new Portal({url:enterprise.portalUrl,authMode:'immediate'});
       await portal.load();
@@ -97,7 +97,7 @@ export function install(id,{enterprise}){
           const link=make('a',make('li',results),`${current.title} (incomplete; inspect in Portal)`);
           link.href=`${enterprise.portalUrl}/home/item.html?id=${current.itemId}`;link.target='_blank';link.rel='noopener noreferrer';
         }
-        final=`${result.completed.length} of ${plan.layers.length} layers verified. Stopped at ${stage}${current?` for ${current.title}`:''}: ${message}${attempted?' Check My Content before trying again; Portal may have kept items from this attempt.':''}${skipped}`;
+        final=`${result.completed.length} of ${plan.layers.length} layers verified. Stopped at ${stage}${current?` for ${current.title}`:''}: ${message}${attempted?' Check My Content before retrying. Portal may have kept items from this attempt.':''}${skipped}`;
       }else final=`Saved ${result.completed.length} hosted feature layer${result.completed.length===1?'':'s'} in My Content → ${plan.name}.${skipped}`;
     }catch{final='Could not verify the signed-in Portal account. Check connectivity and sign-in.';}
     finally{

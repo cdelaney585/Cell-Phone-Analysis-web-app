@@ -93,7 +93,7 @@ export function parseInputDateTime(raw,zone=displayTimeZone(),{dateOrder='',onAd
   }
   return NaN;
 }
-export const inputDateTimeHint='Check the mapped column and date. For numeric dates, choose Month/Day or Day/Month under Call timing, or use YYYY-MM-DD HH:mm:ss.';
+export const inputDateTimeHint='Check the mapped column and timestamp. Under Call timing, set Numeric date order to match your CSV, or use YYYY-MM-DD HH:mm:ss in the CSV.';
 export const displayTimeChange='cdr-display-time-change';
 export function setTimeZonePreference(value){
   if(value!=='system'&&!validZone(value))return false;

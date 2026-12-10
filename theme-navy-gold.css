@@ -1,0 +1,40 @@
+/* Optional dark palette. To restore the previous theme, remove this stylesheet's
+   link from index.html. The previous dark/light Calcite and SDK themes, gray
+   vector basemaps, and all base styles remain unchanged in styles.css and app code. */
+:root.calcite-mode-dark {
+  --app-navy: #003B5C;
+  --calcite-color-background: #071824;
+  --calcite-color-foreground-1: #0C2231;
+  --calcite-color-foreground-2: #123247;
+  --calcite-color-foreground-3: var(--app-navy);
+  --calcite-color-brand: #F2A900;
+  --calcite-color-brand-hover: #FFBF33;
+  --calcite-color-brand-press: #E09A00;
+  --calcite-color-focus: var(--calcite-color-brand);
+  --calcite-color-text-1: #F4F7F9;
+  --calcite-color-text-2: #AFC3CF;
+  --calcite-color-text-3: var(--calcite-color-text-2);
+  --calcite-color-text-link: var(--calcite-color-brand);
+  --calcite-color-text-inverse: var(--calcite-color-background);
+  --calcite-color-border-1: #28495B;
+  --calcite-color-border-2: var(--calcite-color-border-1);
+  --calcite-color-border-3: var(--calcite-color-border-1);
+}
+
+.calcite-mode-dark body > header {
+  background: var(--app-navy);
+}
+
+.calcite-mode-dark :is(#panel-left, #panel-right, #panel-footer) {
+  background: var(--calcite-color-foreground-1);
+}
+
+.calcite-mode-dark :is(#analysis-rail, #workflow-rail) button[aria-expanded=true] {
+  color: var(--calcite-color-brand);
+}
+
+.calcite-mode-dark .scene-call-label-overlay > div {
+  background: var(--calcite-color-foreground-1);
+  border-color: var(--calcite-color-border-1);
+  color: var(--calcite-color-text-1);
+}

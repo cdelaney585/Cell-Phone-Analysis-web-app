@@ -3,23 +3,21 @@ import { displayTimeChange, displayTimeZone, formatDisplayTime, inferInputDateOr
 import { renderCallChart } from './cdr-charts.js';
 import { detectMapping, hasRequiredMapping, mappingFields, waitForMappingControls } from './field-mappings.js';
 import { markMissing, markMissingIds, missingParameterWarning } from './missing-parameters.js';
+import { sectorLabelEntries, sectorTextStyle } from './call-sector-labels.js';
+import { mountSceneTimeline } from './scene-timeline.js';
 export async function install(id, config) {
-const mod=window.__prowork.module(id), view=window.__esriView, map=window.__esriMap; const [GraphicsLayer,Graphic,geometry,reactive]=await $arcgis.import(['@arcgis/core/layers/GraphicsLayer.js','@arcgis/core/Graphic.js','@arcgis/core/geometry/support/jsonUtils.js','@arcgis/core/core/reactiveUtils.js']);
+const mod=window.__prowork.module(id), view=window.__esriView, map=window.__esriMap; const [GraphicsLayer,Graphic,geometry,reactive,labelPoint]=await $arcgis.import(['@arcgis/core/layers/GraphicsLayer.js','@arcgis/core/Graphic.js','@arcgis/core/geometry/support/jsonUtils.js','@arcgis/core/core/reactiveUtils.js','@arcgis/core/geometry/operators/labelPointOperator.js']);
 const state={files:{},sets:{},rows:[],dataRows:[],notes:[],dark:true,page:0,mode:'sector',span:[0,0]}; let callInput=null, callOptions=null, caseRevision=0; let scene, sceneMap, sceneLayers=[], off, dead=false;
 const make=(tag,text,parent)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e};const text=(p,t)=>{const e=make('div',t,p);e.style.cssText='font-size:13px;line-height:1.48;overflow-wrap:anywhere';return e};const grid=(p)=>{const e=make('div',null,p);e.style.cssText='display:grid;gap:var(--app-space-tight,8px)';return e};const wrap=(region,label)=>grid(window.__prowork.showRegion(region,label));const left=wrap('left','Case workflow'),right=wrap('right','Review & patterns'),foot=wrap('footer','Timeline');
 const button=(p,t,fn,appearance='outline')=>{const e=make('calcite-button',t,p);e.kind='brand';e.appearance=appearance;e.scale='s';e.addEventListener('click',async()=>{try{await fn()}catch(err){announce(err.message||String(err),true)}});return e};
 const block=(p,title,description,open=false)=>{const b=make('calcite-block',null,p);b.heading=title;b.description=description;b.open=open;return [b,grid(b)]};
-const message=make('calcite-notice',null,left);message.open=true;message.scale='s';const msg=make('div','Start with a tower spreadsheet or try the fictional example.',message);msg.slot='message';const announce=(t,err=false)=>{message.kind=err?'danger':'info';msg.textContent=t};
-const [b1,p1]=block(left,'Load towers','Sites and coverage sectors',true),[b2,p2]=block(left,'Call matching','Match calls to tower and sector IDs'),[b3,p3]=block(left,'Explore & print','Map annotations and case reports');
-const [bLines,pLines]=block(left,'Sector lines','Generate sector edges from the tower job output');
-const [bTracks,pTracks]=block(left,'Track segments','Connect matched call points in chronological order');
-const [bTime,pTime]=block(left,'3D by time','Show elapsed time as height');
-for(const [key,section] of Object.entries({sites:b1,lines:bLines,calls:b2,tracks:bTracks,time:bTime,explore:b3}))section.id=`workflow-${key}`;
-text(pLines,'Sector lines run automatically after the tower job when configured. You can also run them again with the current tower results.');
-text(pTracks,'Uses the matched call points from Call matching.');
-text(pTime,'Uses the matched call points from Call matching.');
+const message=make('calcite-notice',null,left);message.open=true;message.scale='s';const msg=make('div','Choose a tower CSV or try the fictional example.',message);msg.slot='message';const announce=(t,err=false)=>{message.kind=err?'danger':'info';msg.textContent=t};
+const [b1,p1]=block(left,'Load towers','Sites and coverage sectors',true),[b2,p2]=block(left,'Call matching','Match call records to tower sectors by cell ID'),[b3,p3]=block(left,'Explore & print','Annotate the map or print a 2D report');
+const [bTracks,pTracks]=block(left,'Track segments','Review matched call points in time order on the 2D map');
+const [bTime,pTime]=block(left,'3D by time','View matched calls in 3D, with height showing elapsed time');
+for(const [key,section] of Object.entries({sites:b1,calls:b2,tracks:bTracks,time:bTime,explore:b3}))section.id=`workflow-${key}`;
 const busy=(el,fn)=>async()=>{el.loading=true;try{await fn()}finally{el.loading=false}};
-function drop(parent,label,accept,multi,handler){const box=grid(parent);box.style.cssText+=';padding:var(--app-space,12px);border:1px dashed var(--calcite-color-border-2);border-radius:4px';const f=make('input',null,box);f.type='file';f.accept=accept;f.multiple=multi;f.hidden=true;const b=button(box,label,()=>f.click());const m=text(box,'Drop here or choose a file');const load=async files=>{if(!files.length)return;try{b.loading=true;await handler(files);m.textContent=files.map(x=>x.name).join(', ')}catch(e){announce(e.message,true)}finally{b.loading=false;f.value=''}};f.onchange=()=>load([...f.files]);box.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'};box.ondrop=e=>{e.preventDefault();load([...e.dataTransfer.files])};return box}
+function drop(parent,label,accept,multi,handler){const box=grid(parent);box.style.cssText+=';padding:var(--app-space,12px);border:1px dashed var(--calcite-color-border-2);border-radius:4px';const f=make('input',null,box);f.type='file';f.accept=accept;f.multiple=multi;f.hidden=true;const b=button(box,label,()=>f.click());const m=text(box,'Drop a CSV here or choose a file.');const load=async files=>{if(!files.length)return;try{b.loading=true;await handler(files);m.textContent=files.map(x=>x.name).join(', ')}catch(e){announce(e.message,true)}finally{b.loading=false;f.value=''}};f.onchange=()=>load([...f.files]);box.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'};box.ondrop=e=>{e.preventDefault();load([...e.dataTransfer.files])};return box}
 function csv(s){const out=[];let row=[],a='',q=false;const add=()=>{row.push(a);a=''};for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){a+='"';i++}else if(q||a==='')q=!q;else a+=c}else if(!q&&c===',')add();else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;add();if(row.some(x=>x.trim()))out.push(row);row=[]}else a+=c}if(q)throw Error('A quoted CSV field was not closed.');add();if(row.some(x=>x.trim()))out.push(row);if(out.length<2)throw Error('The CSV needs headers and at least one record.');const h=out.shift().map(x=>x.replace(/^\uFEFF/,'').trim());if(h.some(x=>!x)||new Set(h).size!==h.length)throw Error('CSV headers must be nonblank and unique.');return {h,rows:out.map((r,i)=>{if(r.length!==h.length)throw Error(`CSV row ${i+2} has the wrong number of columns.`);return Object.fromEntries(h.map((k,j)=>[k,r[j].trim()]))})}}
 
 const maps={};
@@ -70,7 +68,7 @@ function fileUI(p,k,keys,label,options){
         const wasVerified=!!callInput;
         invalidateCalls();
         if(wasVerified){
-          const reminder='Call parameters changed. Validate columns again before running call matching.';
+          const reminder='Call parameters changed. Select Validate columns before running call matching.';
           mappingStatus.textContent=reminder;
           announce(reminder);
         }
@@ -98,7 +96,7 @@ function fileUI(p,k,keys,label,options){
         return;
       }
       if(isCalls)delete selected.timestampOptions;
-      if(isCalls){callInput=rows;callOptions=selected;caseRevision++;state.dataRows=rows;for(const key of ['calls','callSectors','estimated','bands','tracks','time'])delete state.sets[key];rebuild();}
+      if(isCalls){callInput=rows;callOptions=selected;caseRevision++;state.dataRows=rows;if(state.sets.calls)setTowerLayersVisible(true);for(const key of ['calls','callSectors','estimated','bands','tracks','time'])delete state.sets[key];rebuild();}
       if(isCalls)form.dispatchEvent(new CustomEvent('call-input-validated',{bubbles:true,detail:{inputTimeZone:selected.inputTimeZone,dateOrder:selected.dateOrder}}));
       const details=[];
       if(adjustments['date-order'])details.push(`${adjustments['date-order']} numeric date(s) read as ${selected.dateOrder==='mdy'?'Month/Day/Year':'Day/Month/Year'}`);
@@ -123,24 +121,55 @@ function fileUI(p,k,keys,label,options){
   });
   if(isCalls){
     picker.after(options);
-    resetCallForm=()=>{generation++;invalidateCalls();form?.remove();form=undefined;options.open=false;delete maps.calls;};
+    resetCallForm=()=>{generation++;invalidateCalls();setTowerLayersVisible(true);form?.remove();form=undefined;options.open=false;delete maps.calls;};
   }
 }
 const towerOptions=make('details');towerOptions.className='tower-options';make('summary','Confirm spreadsheet columns',towerOptions);const towerColumns=make('div',null,towerOptions);towerColumns.dataset.towerColumns='';
 fileUI(p1,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet (.csv)',towerOptions);let resetCallForm;
 const callDetails=make('details');callDetails.className='tower-options call-options';callDetails.dataset.callOptions='';
 make('summary','Call matching parameters',callDetails);
-text(callDetails,'Choose a call CSV. When all required columns match, the app verifies the rows automatically. Review the mapping and any optional settings before running call matching. Timestamps without an offset use Settings → Time zone when validated.');
+text(callDetails,'When required mappings are clear, validation runs automatically. Review the mappings and optional settings before selecting Run call matching. Validation uses Settings → Time zone for timestamps without an offset.');
 make('div',null,callDetails).dataset.callColumns='';
 fileUI(p2,'calls',['id','site','sector','network','time','sub','dest'],'Choose call spreadsheet (.csv)',callDetails);
-text(p1,'For Excel files, save the desired sheet as CSV (UTF-8).');p1.append(towerOptions);text(p2,'Use the same cell ID scheme in both files. Use Settings to change the display time zone.');
+text(p1,'Export Excel sheets as UTF-8 CSV.');p1.append(towerOptions);text(p2,'Use the same cell ID scheme in the tower and call CSVs.');
 const taskNames=['sites','calls','lines','tracks','time'];const titleMap={sites:'Tower sites',sector:'Tower sectors',lines:'Sector lines',calls:'Call records',callSectors:'Call sectors',estimated:'Provider-estimated call locations',bands:'Timing advance bands',tracks:'Call sequence',time:'3D time results',notes:'Case annotations'};const styles={sites:{type:'simple-marker',color:'#5de2db',style:'diamond',size:9,outline:{color:'#163034',width:1.5}},sector:{type:'simple-fill',color:[48,205,204,0.13],outline:{color:[48,205,204,0.78],width:1.4}},callSectors:{type:'simple-fill',color:[255,177,75,0.13],outline:{color:[255,177,75,0.8],width:1}},estimated:{type:'simple-marker',style:'square',size:9,color:'#ed9bfb',outline:{color:'#3d1d49',width:1}},bands:{type:'simple-fill',color:[224,135,244,0.22],outline:{color:'#e59cf8',width:1.5}},lines:{type:'simple-line',color:'#53e0dd',width:1.5,style:'dash'},tracks:{type:'simple-line',color:'#f8b355',width:2},time:{type:'simple-marker',style:'triangle',color:'#75d8ff',size:10,outline:{color:'#243c45',width:1}},calls:{type:'simple-marker',color:'#ffc575',size:8,outline:{color:'#2b2019',width:1.5}}};
 const layers={};for(const k of ['sector','callSectors','bands','lines','tracks','sites','calls','estimated','time','notes']){const l=new GraphicsLayer({title:titleMap[k]});layers[k]=l;map.add(l);window.__esriLayers[l.title]=l}
 const field=(attrs,k)=>attrs?.[k]??attrs?.[k.toUpperCase()];const g=(set,f)=>geometry.fromJSON({...f.geometry,spatialReference:f.geometry.spatialReference||set.spatialReference});
+const sectorLabels=new GraphicsLayer({title:'Call sector labels',listMode:'hide',popupEnabled:false});
+map.add(sectorLabels);
+const sectorVisibility=reactive.watch(()=>layers.callSectors.visible,visible=>{sectorLabels.visible=visible;},{initial:true});
+mod.onTeardown(()=>{sectorVisibility.remove();map.remove(sectorLabels);sectorLabels.destroy();});
+const labelAnchors=new WeakMap();
+let activeSectorLabels;
+function sectorAnchor(set,f){
+  if(!labelAnchors.has(f)){
+    let anchor;
+    try{const polygon=g(set,f);if(polygon?.type==='polygon')anchor=labelPoint.execute(polygon);}catch{/* Skip invalid sector geometry. */}
+    labelAnchors.set(f,anchor);
+  }
+  return labelAnchors.get(f);
+}
+function paintSectorLabels(lo,hi){
+  activeSectorLabels=sectorLabelEntries(state.sets.callSectors,state.rows,lo,hi,sectorAnchor);
+  const groups=new Map();
+  for(const entry of activeSectorLabels.entries){
+    const {x,y,spatialReference}=entry.anchor;
+    const key=`${spatialReference?.wkid}|${x}|${y}`;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(entry);
+  }
+  sectorLabels.removeAll();
+  sectorLabels.addMany([...groups.values()].map(group=>{
+    group.sort((a,b)=>a.ts-b.ts);
+    const text=group.slice(0,3).map(entry=>entry.text).join('\n\n')+(group.length>3?`\n+${group.length-3} more calls`:'');
+    return new Graphic({geometry:group[0].anchor,symbol:{...sectorTextStyle,text}});
+  }));
+}
 const popup=(title,a)=>({title,content:[{type:'fields',fieldInfos:Object.keys(a).filter(x=>!x.startsWith('OBJECTID')).map(fieldName=>({fieldName,label:({DisplayStartTime:'Start time',DisplayEndTime:'End time'})[fieldName]??fieldName,visible:true}))}]});
 function loadResult(kind,j){const src=j?.data?.values??j?.values??j;const get=k=>src?.[k]?.value??src?.[k];const fs=(k)=>{const f=get(k);if(!Array.isArray(f?.features)||(f.features.length&&!f.spatialReference)||f.exceededTransferLimit)throw Error(`Missing, incomplete, or unsupported ${k} result.`);return f};if(kind==='sites'){const s=fs('out_site_feature_class'),p=fs('out_sector_feature_class');Object.assign(state.sets,{sites:s,sector:p})}if(kind==='calls'){const c=fs('out_site_feature_class'),p=fs('out_sector_feature_class');if(c.features.some(x=>!Number.isFinite(Number(x.attributes?.STARTTIME))||x.attributes?.STARTTIME==null))throw Error('Call results need numeric STARTTIME attributes.');const estimated=get('out_call_points')&&fs('out_call_points'),bands=get('out_timing_advance_bands')&&fs('out_timing_advance_bands');Object.assign(state.sets,{calls:c,callSectors:p,estimated,bands})}if(kind==='lines')state.sets.lines=fs('out_feature_class');if(kind==='tracks')state.sets.tracks=fs('out_feature_class');if(kind==='time'){const v=src?.paramName==='out_feature_class'?src.value:fs('out_feature_class');if(!v?.features||v.exceededTransferLimit||(v.features.length&&(!v.spatialReference||!v.hasZ||v.features.some(f=>!Number.isFinite(f.geometry?.z)))))throw Error('The 3D job did not return Z-enabled results.');state.sets.time=v}}
-function applyTowerResult(j){loadResult('sites',j);caseRevision++;for(const k of ['calls','callSectors','estimated','bands','lines','tracks','time'])delete state.sets[k];if(state.demo)state.dataRows=[];state.demo=false;rebuild();announce('Tower points and sectors are ready. Validate a call CSV and run call matching.')}
-function applyJobResult(kind,j){if(kind==='sites')return applyTowerResult(j);loadResult(kind,j);caseRevision++;if(kind==='calls'){state.dataRows=callInput;delete state.sets.tracks;delete state.sets.time;}rebuild() }
+function setTowerLayersVisible(visible){layers.sites.visible=visible;layers.sector.visible=visible;}
+function applyTowerResult(j){loadResult('sites',j);caseRevision++;for(const k of ['calls','callSectors','estimated','bands','lines','tracks','time'])delete state.sets[k];if(state.demo)state.dataRows=[];state.demo=false;rebuild();setTowerLayersVisible(true);announce('Towers and sectors are ready. In Match calls, validate a call CSV, then select Run call matching.')}
+function applyJobResult(kind,j){if(kind==='sites')return applyTowerResult(j);loadResult(kind,j);caseRevision++;if(kind==='calls'){state.dataRows=callInput;delete state.sets.tracks;delete state.sets.time;}rebuild();if(kind==='calls')setTowerLayersVisible(false); }
 function applyOptionalCallOutputs(results){
   if(results.out_call_points)state.sets.estimated=results.out_call_points;
   if(results.out_timing_advance_bands)state.sets.bands=results.out_timing_advance_bands;
@@ -148,14 +177,34 @@ function applyOptionalCallOutputs(results){
 }
 const buttons=grid(p3);const sceneBtn=button(pTime,'Open 3D time view',openScene);button(buttons,'Zoom to results',zoom);const themeBtn=button(buttons,'Use light mode',async()=>{state.dark=!state.dark;document.documentElement.classList.toggle('calcite-mode-dark',state.dark);document.documentElement.classList.toggle('calcite-mode-light',!state.dark);themeBtn.textContent=state.dark?'Use light mode':'Use dark mode';const [Basemap]=await $arcgis.import(['@arcgis/core/Basemap.js']);const bm=Basemap.fromId(state.dark?'dark-gray-vector':'gray-vector');await bm.load();map.basemap=bm;if(sceneMap)sceneMap.basemap=bm.clone()});
 const noteLabel=make('calcite-label','Map annotation',p3);const note=make('calcite-input',null,noteLabel);note.placeholder='Enter a short case note';note.maxLength=140;button(p3,'Place note on map',()=>{const s=note.value.trim().slice(0,140);if(!s)throw Error('Enter a note before placing it.');off?.remove();announce('Click the map to place your note.');off=view.on('click',e=>{off?.remove();off=null;e.stopPropagation();const a={Note:s};layers.notes.add(new Graphic({geometry:e.mapPoint,attributes:a,symbol:{type:'text',text:s,color:'#ffd28c',haloColor:'#222',haloSize:2,font:{size:12,weight:'bold'}},popupTemplate:popup('Case annotation',a)}));note.value='';announce('Note placed for this session.')})});button(p3,'Undo last note',()=>{const l=layers.notes;if(l.graphics.length)l.remove(l.graphics.at(-1))});button(p3,'Print map & records',printReport);
-button(left,'Try fictional example',demo,'solid');button(left,'Clear session',()=>{off?.remove();off=null;resetCallForm();state.files={};state.sets={};state.dataRows=[];state.demo=false;layers.notes.removeAll();dialog.open=false;window.__app['pages-portal-layers']?.clear();rebuild();announce('Session data cleared. File names may remain visible until another file is chosen.')});
-const scope=text(right,'No call records loaded.');const selector=make('calcite-select',null,right);selector.setAttribute('aria-label','Review view');const modes={sector:'Calls by sector',site:'Calls by tower',dest:'Calls by destination',hour:'Calls by hour',week:'Calls by weekday and hour'};for(const [v,t] of Object.entries(modes)){const o=make('calcite-option',t,selector);o.value=v;o.selected=v==='sector'}selector.addEventListener('calciteSelectChange',()=>{state.mode=selector.value;state.page=0;review()});let chartMode='sector';const setReviewMode=kind=>{const mode=kind==='records'?'records':chartMode;selector.hidden=kind==='records';selector.value=chartMode;if(state.mode!==mode){state.mode=mode;state.page=0}review()};selector.addEventListener('calciteSelectChange',()=>{if(Object.hasOwn(modes,selector.value))chartMode=selector.value});const reviewBox=grid(right);text(right,'Tower associations do not locate the device. Sector polygons are modeled coverage; sequence lines are not routes.');
-const timeline=make('calcite-slider',null,foot);timeline.min=0;timeline.max=1;timeline.minValue=0;timeline.maxValue=1;timeline.disabled=true;timeline.labelHandles=true;timeline.minLabel='First visible call';timeline.maxLabel='Last visible call';const clock=text(foot,'Load calls to explore the timeline');timeline.addEventListener('calciteSliderChange',()=>{state.span=[timeline.minValue??0,timeline.maxValue??0];state.page=0;paint()});
-const dialog=make('calcite-dialog',null,pTime);dialog.heading='3D time view';dialog.description='Height represents time, not elevation. Vertical lines link each event to its tower.';dialog.width='l';const sceneBox=make('div',null,dialog);sceneBox.style.cssText='height:min(62vh,650px);min-height:300px;width:100%';const zInfo=text(dialog,'Z = elapsed seconds from the first matched call.');
+button(left,'Try fictional example',demo,'solid');button(left,'Clear session',()=>{off?.remove();off=null;resetCallForm();state.files={};state.sets={};state.dataRows=[];state.demo=false;layers.notes.removeAll();closeScene();window.__app['pages-portal-layers']?.clear();rebuild();announce('Session data cleared. File names may remain visible until another file is chosen.')});
+const scope=text(right,'No call records loaded.');const selector=make('calcite-select',null,right);selector.setAttribute('aria-label','Review view');const modes={sector:'Calls by sector',site:'Calls by tower',dest:'Calls by destination',hour:'Calls by hour',week:'Calls by weekday and hour'};for(const [v,t] of Object.entries(modes)){const o=make('calcite-option',t,selector);o.value=v;o.selected=v==='sector'}selector.addEventListener('calciteSelectChange',()=>{state.mode=selector.value;state.page=0;review()});let chartMode='sector';const setReviewMode=kind=>{const mode=kind==='records'?'records':chartMode;selector.hidden=kind==='records';selector.value=chartMode;if(state.mode!==mode){state.mode=mode;state.page=0}review()};selector.addEventListener('calciteSelectChange',()=>{if(Object.hasOwn(modes,selector.value))chartMode=selector.value});const reviewBox=grid(right);text(right,'A tower match does not pinpoint the device. Sectors show modeled coverage. Lines show call order, not travel routes.');
+const timeline=make('calcite-slider',null,foot);timeline.min=0;timeline.max=1;timeline.minValue=0;timeline.maxValue=1;timeline.disabled=true;timeline.labelHandles=true;timeline.minLabel='First visible call';timeline.maxLabel='Last visible call';const clock=text(foot,'Load call records to use the timeline.');timeline.addEventListener('calciteSliderChange',()=>{state.span=[timeline.minValue??0,timeline.maxValue??0];state.page=0;paint()});
+const mapElement=document.getElementById('analysis-map'), mapArea=mapElement.parentElement;
+const scenePanel=make('section',null,mapArea);scenePanel.id='analysis-scene';scenePanel.className='inline-time-scene';scenePanel.inert=true;scenePanel.setAttribute('aria-label','3D by time');
+const sceneHeader=make('div',null,scenePanel);sceneHeader.className='inline-scene-header';
+const sceneTitle=make('div',null,sceneHeader);make('strong','3D by time',sceneTitle);const zInfo=make('div','Height represents elapsed time, not elevation.',sceneTitle);zInfo.setAttribute('role','status');
+button(sceneHeader,'Back to 2D map',()=>closeScene(true));
+const sceneBox=make('div',null,scenePanel);sceneBox.className='inline-scene-canvas';
+const playback=mountSceneTimeline(foot,timeline,()=>state.times);
+mod.onTeardown(()=>playback.destroy());
+const sceneVisible=()=>mapArea.classList.contains('show-time-scene');
+function setSceneVisible(visible){
+  mapArea.classList.toggle('show-time-scene',visible);mapElement.inert=visible;scenePanel.inert=!visible;
+  document.querySelector('[data-workflow=time]')?.setAttribute('aria-pressed',String(visible));
+  playback.setVisible(visible);
+}
+function closeScene(restoreFocus=false){
+  if(!sceneVisible())return;
+  scene?.closePopup();setSceneVisible(false);
+  if(restoreFocus)document.querySelector('[data-workflow=time]')?.focus();
+}
+function toggleScene(){if(sceneVisible()){closeScene();return;}if(!sceneBtn.disabled)return openScene();}
+scenePanel.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closeScene(true);}});
 function makeRows(){const calls=state.sets.calls?.features||[];const tower=new Map();if(state.files.sites){try{for(const r of normalize('sites'))if(r.site)tower.set(r.cell,r.site)}catch{}}const groups=new Map();for(const f of state.sets.sites?.features||[]){const a=f.attributes,key=String(a.UNIQUEID);if(!tower.has(key))tower.set(key,a.SITEX!=null&&a.SITEY!=null?`${Number(a.SITEY).toFixed(5)}, ${Number(a.SITEX).toFixed(5)}`:'Unknown tower')}const raw=state.dataRows.map(r=>({...r,match:false}));for(const r of raw){const key=JSON.stringify([r.cell,r.sub,r.ts]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r)}const matched=calls.map(f=>{const a=f.attributes, cell=String(a.UNIQUEID),sub=String(a.SUBSCRIBER??''),ts=Number(a.STARTTIME);const key=JSON.stringify([cell,sub,ts]),r=groups.get(key)?.shift();if(r)r.match=true;return {...r,cell,sub,ts,tower:tower.get(cell)||'Unknown tower',match:true,oid:a.OBJECTID}}).sort((a,b)=>a.ts-b.ts||a.oid-b.oid).map((r,i)=>({...r,order:i+1}));return [...matched,...raw.filter(r=>!r.match).map(r=>({...r,match:state.sets.calls?false:null,tower:tower.get(r.cell)||'Unknown tower'}))].sort((a,b)=>a.ts-b.ts||(a.order??Infinity)-(b.order??Infinity))}
 function rebuild(){state.rows=makeRows();state.page=0;state.times=[...new Set(state.rows.map(r=>r.ts))];const max=Math.max(1,state.times.length-1);timeline.max=max;timeline.minValue=0;timeline.maxValue=max;timeline.disabled=state.times.length<2;state.span=[0,max];paint()}
 function windowInfo(){const t=state.times||[];return [t[state.span[0]]??-Infinity,t[Math.min(t.length-1,state.span[1])]??Infinity]}
-function paint(){const [lo,hi]=windowInfo(), inside=(n)=>n>=lo&&n<=hi;const rows=state.rows.filter(r=>inside(r.ts));const matched=new Map(rows.filter(r=>r.match).map(r=>[r.oid,r]));for(const [k,l] of Object.entries(layers)){if(k==='notes')continue;l.removeAll();const s=state.sets[k];if(!s)continue;const gs=[];for(const f of s.features){if(!f.geometry)continue;const a=f.attributes||{};if((k==='calls'||k==='callSectors'||k==='time')&&!inside(Number(a.STARTTIME)))continue;if(k==='tracks'&&(!inside(a.d_start)||!inside(a.d_end)))continue;const geom=g(s,f);const r=k==='calls'?matched.get(a.OBJECTID):null;const attrs=r?{Sequence:r.order,Sector:r.cell,Tower:r.tower,Subscriber:r.sub,STARTTIME:r.ts}:{...a};if(k==='time'&&Number.isFinite(geom.z))attrs.ElapsedSeconds=geom.z;const popupAttrs=Object.fromEntries(Object.entries(attrs).map(([key,val])=>({STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key]&&val!=null&&val!==''?[{STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key],formatDisplayTime(Number(val))]:[key,val])));const graphic=new Graphic({geometry:geom,attributes:attrs,symbol:styles[k],popupTemplate:popup(r?'Call '+r.order:titleMap[k],popupAttrs)});Object.assign(graphic.attributes,Object.fromEntries(Object.entries(popupAttrs).filter(([key])=>key==='DisplayStartTime'||key==='DisplayEndTime')));gs.push(graphic);if(r)gs.push(new Graphic({geometry:geom,symbol:{type:'text',text:String(r.order),color:'#ffd69e',haloColor:'#242220',haloSize:1.8,yoffset:12,font:{size:10,weight:'bold'}}}));}l.addMany(gs)}clock.textContent=state.rows.length?`${formatDisplayTime(lo)} – ${formatDisplayTime(hi)} · ${rows.length} records in range`:'Load calls to explore the timeline';window.__app['cdr-quick-start']?.sync();sceneBtn.disabled=!state.sets.time?.features?.length;review();if(scene&&dialog.open)paintScene()}
+function paint(){const [lo,hi]=windowInfo(), inside=(n)=>n>=lo&&n<=hi;const rows=state.rows.filter(r=>inside(r.ts));const matched=new Map(rows.filter(r=>r.match).map(r=>[r.oid,r]));for(const [k,l] of Object.entries(layers)){if(k==='notes')continue;l.removeAll();const s=state.sets[k];if(!s)continue;const gs=[];for(const f of s.features){if(!f.geometry)continue;const a=f.attributes||{};if((k==='calls'||k==='callSectors'||k==='time')&&!inside(Number(a.STARTTIME)))continue;if(k==='tracks'&&(!inside(a.d_start)||!inside(a.d_end)))continue;const geom=g(s,f);const r=k==='calls'?matched.get(a.OBJECTID):null;const attrs=r?{Sequence:r.order,Sector:r.cell,Tower:r.tower,Subscriber:r.sub,STARTTIME:r.ts}:{...a};if(k==='time'&&Number.isFinite(geom.z))attrs.ElapsedSeconds=geom.z;const popupAttrs=Object.fromEntries(Object.entries(attrs).map(([key,val])=>({STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key]&&val!=null&&val!==''?[{STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key],formatDisplayTime(Number(val))]:[key,val])));const graphic=new Graphic({geometry:geom,attributes:attrs,symbol:styles[k],popupTemplate:popup(r?'Call '+r.order:titleMap[k],popupAttrs)});Object.assign(graphic.attributes,Object.fromEntries(Object.entries(popupAttrs).filter(([key])=>key==='DisplayStartTime'||key==='DisplayEndTime')));gs.push(graphic);if(r)gs.push(new Graphic({geometry:geom,symbol:{type:'text',text:String(r.order),color:'#ffd69e',haloColor:'#242220',haloSize:1.8,yoffset:12,font:{size:10,weight:'bold'}}}));}l.addMany(gs)}paintSectorLabels(lo,hi);clock.textContent=state.rows.length?`${formatDisplayTime(lo)} – ${formatDisplayTime(hi)} · ${rows.length} records in range`:'Load call records to use the timeline.';playback.sync();sceneBtn.disabled=!state.sets.time?.features?.length;if(sceneBtn.disabled)closeScene();review();if(scene&&sceneVisible())paintScene()}
 function table(parent,heads,rows){const tbl=make('table',null,parent);tbl.style.cssText='width:100%;font-size:12px;border-collapse:collapse;text-align:left';const head=make('thead',null,tbl),hr=make('tr',null,head);for(const h of heads){const c=make('th',h,hr);c.scope='col';c.style.padding='4px'}const body=make('tbody',null,tbl);for(const r of rows){const tr=make('tr',null,body);for(const v of r){const td=make('td',String(v),tr);td.style.cssText='padding:4px;border-top:1px solid var(--calcite-color-border-3);overflow-wrap:anywhere'}}return tbl}
 const recordRow=r=>[r.order??'—',formatDisplayTime(r.ts),r.cell,r.sub,r.dest||'—',r.match?'Matched':r.match==null?'Not processed':'No match'];
 let clearChart;
@@ -171,14 +220,37 @@ async function zoomToJobResults(...kinds){
   catch{return false;}
 }
 async function zoom(){const gs=['sector','sites','calls','callSectors','estimated','bands','lines','tracks','time'].flatMap(k=>layers[k].graphics.toArray()).filter(x=>x.attributes);if(!gs.length){announce('No map results to zoom to.');return}try{await view.goTo(gs,{animate:false})}catch(e){if(e.name!=='AbortError')throw e}}
-let sceneOpening, sceneProjection, sceneSR;
+const emptyTimeline=[];
+let fittedTimeResult;
+let sceneOpening, sceneProjection, sceneSR, sceneLabelOverlay, sceneLabelWatch;
+let sceneLabelItems=[];
+function drawSceneLabels(){
+  if(!sceneLabelOverlay||!scene?.ready||!sceneVisible())return;
+  const {width,height}=scene, occupied=[];
+  for(const {point,node} of sceneLabelItems){
+    const screen=scene.toScreen(point);
+    if(!screen||screen.x<10||screen.x>width-10||screen.y<30||screen.y>height-10){node.hidden=true;continue;}
+    node.hidden=false;
+    const w=node.offsetWidth,h=node.offsetHeight;
+    const left=Math.max(4,Math.min(width-w-4,screen.x-w/2));
+    let top=screen.y-h-10;
+    const overlaps=()=>occupied.some(b=>left<b.right+4&&left+w>b.left-4&&top<b.bottom+4&&top+h>b.top-4);
+    if(overlaps())top=screen.y+10;
+    if(top<0||top+h>height||overlaps()){node.hidden=true;continue;}
+    node.style.transform=`translate(${left}px,${top}px)`;
+    occupied.push({left,right:left+w,top,bottom:top+h});
+  }
+}
+function clearSceneLabels(){
+  sceneLabelWatch?.remove();sceneLabelWatch=null;
+  sceneLabelOverlay?.remove();sceneLabelOverlay=null;sceneLabelItems=[];
+}
+mod.onTeardown(clearSceneLabels);
 async function openScene(update=()=>{}){
-  if(!state.sets.time?.features?.length)throw Error('Run 3D by time or try the fictional example.');
+  if(!state.sets.time?.features?.length)throw Error('No 3D time points are ready. Run call matching with 3D processing configured, or try the fictional example.');
+  setSceneVisible(true);
   if(sceneOpening)return sceneOpening;
-  // The time workflow panel can be hidden when call matching opens the scene.
-  if(dialog.parentElement!==document.body)document.body.append(dialog);
-  dialog.open=true;
-  const loading=make('calcite-progress',null,dialog);loading.type='indeterminate';loading.label='Preparing the 3D time scene';sceneBox.before(loading);
+  const loading=make('calcite-progress',null,scenePanel);loading.type='indeterminate';loading.label='Preparing the 3D view';sceneBox.before(loading);
   zInfo.setAttribute('role','status');
   const report=message=>{zInfo.textContent=message;update(message);};
   let timer;
@@ -186,7 +258,7 @@ async function openScene(update=()=>{}){
   const bounded=promise=>Promise.race([promise,timeout]);
   sceneOpening=(async()=>{
     try{
-      report('Opening the 3D scene…');
+      report('Opening 3D…');
       if(!scene){
         const [Map,SceneView,SpatialReference,projection]=await bounded($arcgis.import(['@arcgis/core/Map.js','@arcgis/core/views/SceneView.js','@arcgis/core/geometry/SpatialReference.js','@arcgis/core/geometry/operators/projectOperator.js']));
         await bounded(projection.load());
@@ -195,22 +267,26 @@ async function openScene(update=()=>{}){
         // A flat ground keeps terrain from obscuring these analytical time heights.
         sceneMap=new Map({basemap:map.basemap.clone()});
         scene=new SceneView({container:sceneBox,map:sceneMap,viewingMode:'global',environment:{atmosphereEnabled:false,starsEnabled:false}});
-        for(const title of ['Time columns','3D call sequence','3D call records']){
+        sceneLabelOverlay=make('div');sceneLabelOverlay.className='scene-call-label-overlay';
+        scene.ui.add(sceneLabelOverlay,'manual');
+        sceneLabelWatch=reactive.watch(()=>[scene?.camera,scene?.width,scene?.height],drawSceneLabels);
+        for(const title of ['Time columns','3D call sequence','3D call records','Call sectors']){
           const layer=new GraphicsLayer({title,elevationInfo:{mode:'absolute-height',offset:2,unit:'meters'}});
           sceneLayers.push(layer);sceneMap.add(layer);
         }
         await bounded(scene.when());
       }
       if(dead)return 0;
-      report('Drawing time points and fitting the scene…');
+      report('Displaying 3D time points…');
       paintScene();
       const pts=sceneLayers[2].graphics.toArray();
       await bounded(Promise.all(sceneLayers.map(layer=>scene.whenLayerView(layer))));
-      if(pts.length&&dialog.open)await bounded(scene.goTo({target:pts,tilt:65},{animate:false}));
+      if(pts.length&&sceneVisible()&&fittedTimeResult!==state.sets.time){const result=state.sets.time;await bounded(scene.goTo({target:[...pts.map(graphic=>graphic.geometry),...sceneLabelItems.map(item=>item.point),...sceneLayers[3].graphics.map(graphic=>graphic.geometry).toArray()],tilt:65},{animate:false}));fittedTimeResult=result;}
+      drawSceneLabels();
       return pts.length;
     }catch(error){
-      report('The 3D scene could not display the result. Close this dialog and use Open 3D time view to retry.');
-      scene?.destroy();scene=sceneMap=null;sceneLayers=[];
+      report('Could not display the 3D results. Back in 2D. Select Open 3D time view to retry.');
+      clearSceneLabels();scene?.destroy();scene=sceneMap=null;sceneLayers=[];fittedTimeResult=null;closeScene();
       throw error;
     }finally{clearTimeout(timer);loading.remove();}
   })();
@@ -226,9 +302,27 @@ function scenePoint(set,f){
   projected.z=height;
   return projected;
 }
-function paintScene(){const s=state.sets.time;if(sceneLayers.length!==3)return;sceneLayers.forEach(l=>l.removeAll());if(!s)return;const [lo,hi]=windowInfo(), parsed=[];for(const f of s.features){const a=f.attributes,ts=Number(a.STARTTIME);if(ts<lo||ts>hi)continue;const p=scenePoint(s,f);if(!Number.isFinite(p.z)||!Number.isFinite(ts))continue;const r=state.rows.find(r=>r.match&&r.oid===a.OBJECTID&&r.ts===ts);const at={Sector:a.UNIQUEID,Time:formatDisplayTime(ts),Seconds:p.z,Sequence:r?.order??'—'};const coords=[p.x,p.y,p.z];parsed.push({a,ts,p,coords});sceneLayers[0].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:p.spatialReference,paths:[[[p.x,p.y,0],coords]]},symbol:{type:'line-3d',symbolLayers:[{type:'line',size:2,material:{color:'#5bdad0'}}]}}));sceneLayers[2].add(new Graphic({geometry:p,attributes:at,popupTemplate:popup('Call in time',at),symbol:{type:'simple-marker',style:'circle',size:11,color:'#ffc575',outline:{color:'#29221b',width:1}}}))}if(state.sets.tracks){const index=new Map(parsed.map(r=>[r.a.OBJECTID,r]));for(const f of state.sets.tracks.features){const a=f.attributes,r=index.get(a.oid_start),t=index.get(a.oid_end);if(!r||!t||r.ts!==a.d_start||t.ts!==a.d_end||String(r.a.SUBSCRIBER)!==String(a.group_id)||String(t.a.SUBSCRIBER)!==String(a.group_id))continue;sceneLayers[1].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:r.p.spatialReference,paths:[[r.coords,t.coords]]},symbol:{type:'simple-line',color:'#f8b355',width:2}}))}}zInfo.textContent=`${parsed.length} visible calls · 1 vertical unit = 1 second with the default GP settings`}
-async function printReport(){if(!state.rows.length&&!layers.sites.graphics.length)throw Error('Load data before printing.');const [lo,hi]=windowInfo();const records=state.rows.filter(r=>r.ts>=lo&&r.ts<=hi);const image=await view.takeScreenshot({format:'png',width:1400});const frame=make('iframe',null,document.body);frame.style.cssText='width:0;height:0;border:0;position:fixed';const doc=frame.contentDocument;doc.title='Cell Phone Analysis — case review';const bd=doc.body;bd.style.cssText='font:12px system-ui;color:#111;margin:22px';make('h1','Cell Phone Analysis',bd);make('p',`${state.demo?'Fictional example · ':''}Time zone: ${displayTimeZone()} · ${records.length?`${formatDisplayTime(lo)} – ${formatDisplayTime(hi)} · ${records.length} calls`:'No calls in range'}`,bd);make('p','Tower associations are not precise device locations. Connecting lines show order only, not travel routes.',bd);const img=make('img',null,bd);img.alt='Current 2D map with visible layers and annotations';img.style.width='100%';img.src=image.dataUrl;const attribution=[...document.querySelectorAll('.esri-attribution__sources')].map(x=>x.textContent.trim()).filter(Boolean).join(' · ');if(attribution)make('p',attribution,bd);table(bd,['#','Time','Sector','Subscriber','Destination','Status'],records.map(recordRow));await img.decode();frame.contentWindow.addEventListener('afterprint',()=>frame.remove(),{once:true});frame.contentWindow.focus();frame.contentWindow.print()}
-function demo(){resetCallForm();const t0=Date.UTC(2026,0,15,12),sr={wkid:4326};const towers=[['LAB-A',-117.80,34.20],['LAB-B',-117.70,34.25]];const sites=[],sector=[],lines=[];const pt=(x,y)=>({x,y});for(const [name,x,y] of towers)for(const [suffix,angle] of [['N',30],['S',180]]){const a={OBJECTID:sites.length+1,UNIQUEID:`${name}-${suffix}`,SITEX:x,SITEY:y,AZIMUTH:angle};const edge=h=>[x+0.036*Math.sin(h*Math.PI/180),y+0.03*Math.cos(h*Math.PI/180)];sites.push({attributes:a,geometry:pt(x,y)});const rim=Array.from({length:13},(_,i)=>edge(angle-38+i*76/12));sector.push({attributes:a,geometry:{rings:[[[x,y],...rim,[x,y]]]}});for(const e of [rim[0],rim.at(-1)])lines.push({attributes:a,geometry:{paths:[[[x,y],e]]}})}const raw=[['LAB-A-N',0,'555-0111'],['LAB-B-S',60,'555-0122'],['LAB-UNKNOWN',105,'555-0111'],['LAB-A-S',180,'555-0111'],['LAB-B-N',300,'555-0133']];state.files={};state.demo=true;state.dataRows=raw.map(([cell,sec,dest])=>({cell,ts:t0+sec*1000,sub:'555-0101',dest}));const calls=[],callSectors=[],time=[],tracks=[];for(const r of state.dataRows){const j=sites.findIndex(x=>x.attributes.UNIQUEID===r.cell);if(j<0)continue;const a={...sites[j].attributes,OBJECTID:calls.length+1,SUBSCRIBER:r.sub,STARTTIME:r.ts};const g=sites[j].geometry;calls.push({attributes:a,geometry:g});callSectors.push({attributes:a,geometry:sector[j].geometry});time.push({attributes:a,geometry:{...g,z:(r.ts-t0)/1000}});if(calls.length>1){const prev=calls.at(-2);tracks.push({attributes:{d_start:prev.attributes.STARTTIME,d_end:r.ts,oid_start:prev.attributes.OBJECTID,oid_end:a.OBJECTID,group_id:r.sub},geometry:{paths:[[[prev.geometry.x,prev.geometry.y],[g.x,g.y]]]}})}}const f=features=>({spatialReference:sr,features});state.sets={sites:f(sites),sector:f(sector),calls:f(calls),callSectors:f(callSectors),lines:f(lines),time:{...f(time),hasZ:true},tracks:f(tracks)};layers.notes.removeAll();rebuild();zoom();announce('Fictional example loaded · 5 calls, 4 matched. Example geometry is illustrative, not live GP output.')}
-const timeChanged=()=>{window.__app['cdr-local-workspace']?.close();if(scene&&dialog.open)scene.closePopup();paint();};window.addEventListener(displayTimeChange,timeChanged);
-mod.onTeardown(()=>{window.removeEventListener(displayTimeChange,timeChanged);dead=true;clearChart?.();off?.remove();if(scene)scene.destroy();dialog.remove();for(const l of Object.values(layers)){map.remove(l);delete window.__esriLayers[l.title]}left.remove();right.remove();foot.remove()});mod.setController({demo,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,sceneGraphics:Object.fromEntries(sceneLayers.map(l=>[l.title,l.graphics.length])),graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});rebuild();
+const sceneSectorFootprints=new WeakMap();
+const sceneSectorSymbol={type:'polygon-3d',symbolLayers:[{
+  type:'fill',material:{color:[255,177,75,0.22]},outline:{color:[255,185,100,0.9],size:1}
+}]};
+function sceneSectorGraphic(feature,height){
+  if(!sceneSectorFootprints.has(feature)){
+    const polygon=g(state.sets.callSectors,feature);
+    const footprint=polygon.spatialReference.isWGS84?polygon:sceneProjection.execute(polygon,sceneSR);
+    sceneSectorFootprints.set(feature,footprint);
+  }
+  const footprint=sceneSectorFootprints.get(feature);
+  if(!footprint?.rings.length)return;
+  const attributes={...feature.attributes,DisplayStartTime:formatDisplayTime(Number(feature.attributes?.STARTTIME))};
+  return new Graphic({
+    geometry:{type:'polygon',spatialReference:sceneSR,hasZ:true,rings:footprint.rings.map(ring=>ring.map(([x,y])=>[x,y,height]))},
+    symbol:sceneSectorSymbol,attributes,popupTemplate:popup('Call sector',attributes)
+  });
+}
+function paintScene(){const s=state.sets.time;if(sceneLayers.length!==4)return;sceneLayers.forEach(l=>l.removeAll());sceneLabelOverlay?.replaceChildren();sceneLabelItems=[];if(!s)return;const [lo,hi]=windowInfo(), parsed=[];for(const f of s.features){const a=f.attributes,ts=Number(a.STARTTIME);if(ts<lo||ts>hi)continue;const p=scenePoint(s,f);if(!Number.isFinite(p.z)||!Number.isFinite(ts))continue;const r=state.rows.find(r=>r.match&&r.oid===a.OBJECTID&&r.ts===ts);const at={Sector:a.UNIQUEID,Time:formatDisplayTime(ts),Seconds:p.z,Sequence:r?.order??'—'};const coords=[p.x,p.y,p.z];parsed.push({a,ts,p,coords});const label=activeSectorLabels?.forPoint(a);const anchor=label?label.anchor.clone():null;if(anchor){const sector=sceneSectorGraphic(label.feature,p.z);if(sector)sceneLayers[3].add(sector);anchor.z=p.z+2;const point=scenePoint({spatialReference:anchor.spatialReference},{geometry:anchor.toJSON()});sceneLabelItems.push({point,node:make("div",label.text,sceneLabelOverlay)});}sceneLayers[0].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:p.spatialReference,paths:[[[p.x,p.y,0],coords]]},symbol:{type:'line-3d',symbolLayers:[{type:'line',size:2,material:{color:'#5bdad0'}}]}}));sceneLayers[2].add(new Graphic({geometry:p,attributes:at,popupTemplate:popup('Call in time',at),symbol:{type:'simple-marker',style:'circle',size:11,color:'#ffc575',outline:{color:'#29221b',width:1}}}))}if(state.sets.tracks){const index=new Map(parsed.map(r=>[r.a.OBJECTID,r]));for(const f of state.sets.tracks.features){const a=f.attributes,r=index.get(a.oid_start),t=index.get(a.oid_end);if(!r||!t||r.ts!==a.d_start||t.ts!==a.d_end||String(r.a.SUBSCRIBER)!==String(a.group_id)||String(t.a.SUBSCRIBER)!==String(a.group_id))continue;sceneLayers[1].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:r.p.spatialReference,paths:[[r.coords,t.coords]]},symbol:{type:'simple-line',color:'#f8b355',width:2}}))}}drawSceneLabels();zInfo.textContent=`${parsed.length} visible calls · Height shows elapsed time, not elevation (default: 1 unit per second).`}
+async function printReport(){if(!state.rows.length&&!layers.sites.graphics.length)throw Error('Load data before printing.');const [lo,hi]=windowInfo();const records=state.rows.filter(r=>r.ts>=lo&&r.ts<=hi);const image=await view.takeScreenshot({format:'png',width:1400});const frame=make('iframe',null,document.body);frame.style.cssText='width:0;height:0;border:0;position:fixed';const doc=frame.contentDocument;doc.title='Cell Phone Analysis — case review';const bd=doc.body;bd.style.cssText='font:12px system-ui;color:#111;margin:22px';make('h1','Cell Phone Analysis',bd);make('p',`${state.demo?'Fictional example · ':''}Time zone: ${displayTimeZone()} · ${records.length?`${formatDisplayTime(lo)} – ${formatDisplayTime(hi)} · ${records.length} calls`:'No calls in range'}`,bd);make('p','A tower match does not pinpoint the device. Lines show call order, not travel routes.',bd);const img=make('img',null,bd);img.alt='Current 2D map with visible layers and annotations';img.style.width='100%';img.src=image.dataUrl;const attribution=[...document.querySelectorAll('.esri-attribution__sources')].map(x=>x.textContent.trim()).filter(Boolean).join(' · ');if(attribution)make('p',attribution,bd);table(bd,['#','Time','Sector','Subscriber','Destination','Status'],records.map(recordRow));await img.decode();frame.contentWindow.addEventListener('afterprint',()=>frame.remove(),{once:true});frame.contentWindow.focus();frame.contentWindow.print()}
+function demo(){resetCallForm();const t0=Date.UTC(2026,0,15,12),sr={wkid:4326};const towers=[['LAB-A',-117.80,34.20],['LAB-B',-117.70,34.25]];const sites=[],sector=[],lines=[];const pt=(x,y)=>({x,y});for(const [name,x,y] of towers)for(const [suffix,angle] of [['N',30],['S',180]]){const a={OBJECTID:sites.length+1,UNIQUEID:`${name}-${suffix}`,SITEX:x,SITEY:y,AZIMUTH:angle};const edge=h=>[x+0.036*Math.sin(h*Math.PI/180),y+0.03*Math.cos(h*Math.PI/180)];sites.push({attributes:a,geometry:pt(x,y)});const rim=Array.from({length:13},(_,i)=>edge(angle-38+i*76/12));sector.push({attributes:a,geometry:{rings:[[[x,y],...rim,[x,y]]]}});for(const e of [rim[0],rim.at(-1)])lines.push({attributes:a,geometry:{paths:[[[x,y],e]]}})}const raw=[['LAB-A-N',0,'555-0111'],['LAB-B-S',60,'555-0122'],['LAB-UNKNOWN',105,'555-0111'],['LAB-A-S',180,'555-0111'],['LAB-B-N',300,'555-0133']];state.files={};state.demo=true;state.dataRows=raw.map(([cell,sec,dest])=>({cell,ts:t0+sec*1000,extra:{DurationSeconds:30+sec/10},sub:'555-0101',dest}));const calls=[],callSectors=[],time=[],tracks=[];for(const r of state.dataRows){const j=sites.findIndex(x=>x.attributes.UNIQUEID===r.cell);if(j<0)continue;const a={...sites[j].attributes,OBJECTID:calls.length+1,SUBSCRIBER:r.sub,STARTTIME:r.ts};const g=sites[j].geometry;calls.push({attributes:a,geometry:g});callSectors.push({attributes:a,geometry:sector[j].geometry});time.push({attributes:a,geometry:{...g,z:(r.ts-t0)/1000}});if(calls.length>1){const prev=calls.at(-2);tracks.push({attributes:{d_start:prev.attributes.STARTTIME,d_end:r.ts,oid_start:prev.attributes.OBJECTID,oid_end:a.OBJECTID,group_id:r.sub},geometry:{paths:[[[prev.geometry.x,prev.geometry.y],[g.x,g.y]]]}})}}const f=features=>({spatialReference:sr,features});state.sets={sites:f(sites),sector:f(sector),calls:f(calls),callSectors:f(callSectors),lines:f(lines),time:{...f(time),hasZ:true},tracks:f(tracks)};layers.notes.removeAll();rebuild();zoom();announce('Fictional example: 5 calls, 4 matched. Open 2D or 3D to review. The geometry is illustrative, not generated by a live service.')}
+const timeChanged=()=>{window.__app['cdr-local-workspace']?.close();if(scene&&sceneVisible())scene.closePopup();paint();};window.addEventListener(displayTimeChange,timeChanged);
+mod.onTeardown(()=>{window.removeEventListener(displayTimeChange,timeChanged);dead=true;clearChart?.();off?.remove();if(scene)scene.destroy();closeScene();scenePanel.remove();for(const l of Object.values(layers)){map.remove(l);delete window.__esriLayers[l.title]}left.remove();right.remove();foot.remove()});mod.setController({demo,timelineTimes:()=>state.times??emptyTimeline,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,closeScene,toggleScene,announce,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,sceneGraphics:Object.fromEntries(sceneLayers.map(l=>[l.title,l.graphics.length])),graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});rebuild();
 }

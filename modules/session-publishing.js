@@ -11,7 +11,7 @@ const fail=message=>{throw Error(message);};
 
 export function sessionName(value){
   const name=value.trim();
-  if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/.test(name))fail('Enter 1–60 letters, numbers, spaces, hyphens or underscores, starting with a letter or number.');
+  if(!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/.test(name))fail('Use 1–60 characters. Start with a letter or number; use only letters, numbers, spaces, hyphens, or underscores.');
   return name;
 }
 
@@ -25,13 +25,13 @@ export function prepareSession(sets,value){
       layers.push({...layer,title,name:title.replace(/[ -]+/g,'_')});
     }catch(error){fail(`${title}: ${error.message}`);}
   }
-  if(!layers.length)fail('No analysis outputs are ready to save.');
+  if(!layers.length)fail('Run the analysis to generate outputs before saving.');
   return {name,layers,skipped};
 }
 
 function prepareLayer(set,shape,time){
   const sr=set.spatialReference, geometryType=`esriGeometry${shape}`;
-  if(!Array.isArray(set.features)||set.exceededTransferLimit||!(sr?.wkid||sr?.wkt||sr?.wkt2))fail('The feature set is incomplete or has no spatial reference.');
+  if(!Array.isArray(set.features)||set.exceededTransferLimit||!(sr?.wkid||sr?.wkt||sr?.wkt2))fail('The feature set is incomplete or missing its spatial reference.');
   if(set.geometryType&&set.geometryType!==geometryType)fail('Unexpected geometry type.');
   const part=shape==='Polyline'?'paths':'rings';
   const hasZ=time||set.hasZ===true||set.features.some(({geometry:g})=>g?.hasZ===true||(shape==='Point'?Number.isFinite(g?.z):g?.[part]?.some(path=>path.some(v=>v.length>=4||v.length===3&&!set.hasM&&!g.hasM))));
@@ -59,7 +59,7 @@ function prepareLayer(set,shape,time){
   let sourceOid='CDR_SOURCE_OID';while(used.has(sourceOid.toLowerCase()))sourceOid+='_';
   const mappings=[];
   for(const [key,field] of originals){
-    if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))fail('The output contains a field name unsupported by this publisher.');
+    if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))fail('The output has an unsupported field name.');
     // Managed geometry metrics are recreated by the hosting datastore.
     if(/^(shape(__|_)?(area|length)|shape)$/i.test(key)||field.type==='esriFieldTypeGeometry')continue;
     const oid=isOid(key)||field.type==='esriFieldTypeOID';
@@ -113,7 +113,7 @@ export async function publishSession({sharingRest,username,orgId,call},plan,onSt
   try{
     onStatus('Checking folder and layer names…');
     const root=await call(user,{num:1});
-    if(!Array.isArray(root?.folders))fail('Could not verify your My Content folders.');
+    if(!Array.isArray(root?.folders))fail('Could not check your folders in My Content.');
     if(root.folders.some(f=>f.title?.toLowerCase()===plan.name.toLowerCase()))fail('A folder with that name already exists. Choose a different session name.');
     stage='check service names';
     for(const layer of plan.layers){
@@ -122,7 +122,7 @@ export async function publishSession({sharingRest,username,orgId,call},plan,onSt
     }
     stage='create folder';
     const folder=await call(`${user}/createFolder`,{title:plan.name},true);
-    if(folder?.success!==true||!itemId(folder.folder?.id))fail('Could not confirm that ArcGIS created the folder.');
+    if(folder?.success!==true||!itemId(folder.folder?.id))fail('Could not confirm folder creation.');
     folderId=folder.folder.id;
     for(const [index,layer] of plan.layers.entries()){
       current={title:layer.title};
@@ -135,14 +135,14 @@ export async function publishSession({sharingRest,username,orgId,call},plan,onSt
       },true);
       if(itemId(created?.itemId))current.itemId=created.itemId;
       else if(itemId(created?.serviceItemId))current.itemId=created.serviceItemId;
-      if(created?.success===false||!current.itemId)fail('ArcGIS did not confirm a hosted service item.');
+      if(created?.success===false||!current.itemId)fail('ArcGIS did not confirm creation of the hosted service item.');
       const {service,admin}=serviceEndpoints(created.serviceurl??created.serviceUrl);
       stage='set item title';
       const updated=await call(`${user}/${folderId}/items/${current.itemId}/update`,{title:layer.title},true);
-      if(updated?.success!==true)fail('ArcGIS did not confirm the item title.');
+      if(updated?.success!==true)fail('ArcGIS did not confirm the item title update.');
       stage='verify item privacy and folder';
       const item=await call(`${sharingRest}/content/items/${current.itemId}`,{});
-      if(item?.access!=='private'||item.owner!==username||item.ownerFolder!==folderId||item.title!==layer.title)fail('ArcGIS did not confirm a private item in the session folder. No features were uploaded to this item.');
+      if(item?.access!=='private'||item.owner!==username||item.ownerFolder!==folderId||item.title!==layer.title)fail('Could not verify that the item is yours, private, and in the session folder with the expected title. No features were uploaded to this item.');
       stage='define hosted layer';progress('defining layer…');
       const {fields,geometryType,extent,hasZ,hasM,spatialReference}=layer;
       const definition=await call(`${admin}/addToDefinition`,{addToDefinition:JSON.stringify({layers:[{
@@ -152,17 +152,17 @@ export async function publishSession({sharingRest,username,orgId,call},plan,onSt
       if(definition?.success!==true)fail('ArcGIS did not confirm the layer definition.');
       stage='verify hosted layer schema';
       const target=`${service}/0`, schema=await call(target,{});
-      if(schema?.geometryType!==geometryType||Boolean(schema.hasZ)!==hasZ||Boolean(schema.hasM)!==hasM)fail('The hosted geometry schema does not match the source output.');
+      if(schema?.geometryType!==geometryType||Boolean(schema.hasZ)!==hasZ||Boolean(schema.hasM)!==hasM)fail('The hosted layer does not match the output geometry type or Z/M settings.');
       stage='upload features';
       for(let i=0;i<layer.features.length;i+=250){
         const batch=layer.features.slice(i,i+250);
         progress(`uploading ${i+1}–${i+batch.length} of ${layer.features.length} features…`);
         const edits=await call(`${target}/addFeatures`,{features:JSON.stringify(batch),rollbackOnFailure:true},true);
-        if(edits?.addResults?.length!==batch.length||edits.addResults.some(result=>result.success!==true))fail('ArcGIS did not confirm every feature in this batch.');
+        if(edits?.addResults?.length!==batch.length||edits.addResults.some(result=>result.success!==true))fail('ArcGIS did not confirm all features in this upload batch.');
       }
       stage='verify feature count';
       const count=await call(`${target}/query`,{where:'1=1',returnCountOnly:true},true);
-      if(count?.count!==layer.features.length)fail('The hosted feature count does not match the source output.');
+      if(count?.count!==layer.features.length)fail('The hosted layer and source output have different feature counts.');
       completed.push({...current,count:count.count});current=null;
     }
     return {folderId,completed};

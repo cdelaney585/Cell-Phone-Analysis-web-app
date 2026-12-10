@@ -8,7 +8,7 @@ export function markMissing(control, needed = true) {
 export function missingParameterWarning(container) {
   const count = [...container.querySelectorAll('[data-missing-parameter]')]
     .filter(control => !control.closest('[hidden]')).length;
-  return count ? `Warning: ${count} required ${count === 1 ? 'parameter is' : 'parameters are'} missing. Fill in the fields outlined in red and validate again.` : '';
+  return count ? `Warning: ${count} required ${count === 1 ? 'field is' : 'fields are'} missing. Fill in the highlighted ${count === 1 ? 'field' : 'fields'} and validate again.` : '';
 }
 
 // Either a combined ID or a complete tower/sector pair is enough.

@@ -3,31 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cell Phone Analysis web app</title>
+<title>Cell Phone Analysis</title>
 <link rel="stylesheet" href="https://js.arcgis.com/5.1/esri/themes/dark/main.css">
 <link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./theme-navy-gold.css">
 <script type="module" src="https://js.arcgis.com/5.1/"></script>
 <script type="module" src="./app.js"></script>
 </head>
 <body>
-<header><div><h1>Cell Phone Analysis</h1><p id="deployment-label">GitHub Pages · Fictional demo</p></div><div class="portal-session-actions"><calcite-button id="portal-sign-in" hidden>Sign in to Portal</calcite-button></div></header>
+<header><div><h1>Cell Phone Analysis</h1><p id="deployment-label">GitHub Pages · Fictional demo</p></div><div class="portal-session-actions"><calcite-button id="portal-sign-in" hidden>Sign in to ArcGIS Enterprise</calcite-button></div></header>
 <div id="gp-progress" role="status" aria-live="polite" aria-atomic="true"><span></span></div>
-<p id="startup-status" role="status">Loading the map and case workflow…</p>
+<p id="startup-status" role="status">Loading the map and workspace…</p>
 <div id="workspace" hidden>
 <nav id="workflow-rail" aria-label="Case workflows" hidden>
   <button type="button" data-workflow="sites" aria-controls="workflow-sites" aria-expanded="true"><calcite-icon icon="upload" scale="s" aria-hidden="true"></calcite-icon><span>Load towers</span></button>
-  <button type="button" data-workflow="lines" aria-controls="workflow-lines" aria-expanded="false"><calcite-icon icon="line" scale="s" aria-hidden="true"></calcite-icon><span>Sector lines</span></button>
-  <button type="button" data-workflow="calls" aria-controls="workflow-calls" aria-expanded="false"><calcite-icon icon="table" scale="s" aria-hidden="true"></calcite-icon><span>Call matching</span></button>
-  <button type="button" data-workflow="tracks" aria-controls="workflow-tracks" aria-expanded="false"><calcite-icon icon="line" scale="s" aria-hidden="true"></calcite-icon><span>Track segments</span></button>
-  <button type="button" data-workflow="time" aria-controls="workflow-time" aria-expanded="false"><calcite-icon icon="cube" scale="s" aria-hidden="true"></calcite-icon><span>3D by time</span></button>
+  <button type="button" data-workflow="calls" aria-controls="workflow-calls" aria-expanded="false"><calcite-icon icon="table" scale="s" aria-hidden="true"></calcite-icon><span>Match calls</span></button>
+  <button type="button" data-workflow="tracks" aria-controls="workflow-tracks" aria-expanded="false"><calcite-icon icon="line" scale="s" aria-hidden="true"></calcite-icon><span>2D</span></button>
+  <button type="button" data-workflow="time" aria-controls="workflow-time" aria-expanded="false"><calcite-icon icon="cube" scale="s" aria-hidden="true"></calcite-icon><span>3D</span></button>
   <button type="button" data-workflow="explore" aria-controls="workflow-explore" aria-expanded="false"><calcite-icon icon="print" scale="s" aria-hidden="true"></calcite-icon><span>Explore &amp; print</span></button>
+  <button type="button" data-workflow="layers" aria-controls="workflow-layers" aria-expanded="false"><calcite-icon icon="layers" scale="s" aria-hidden="true"></calcite-icon><span>Map layers</span></button>
 </nav>
-<aside id="panel-left" aria-label="Case workflow"><calcite-action-bar hidden></calcite-action-bar><calcite-panel heading="Case workflow"><div class="panel-body"></div></calcite-panel></aside>
+<aside id="panel-left" aria-label="Case workflow">
+  <calcite-action-bar hidden></calcite-action-bar>
+  <calcite-panel heading="Case workflow">
+    <div class="panel-body"></div>
+    <section id="workflow-layers" class="panel-body" aria-label="Map layers" hidden>
+      <p>Show or hide layers on the 2D map. Portal layers are for reference only.</p>
+      <arcgis-layer-list reference-element="analysis-map" visibility-appearance="checkbox"></arcgis-layer-list>
+    </section>
+  </calcite-panel>
+</aside>
 <main aria-label="Analysis map">
-  <arcgis-map basemap="dark-gray-vector" center="-117.75,34.22" zoom="11">
+  <arcgis-map id="analysis-map" basemap="dark-gray-vector" center="-117.75,34.22" zoom="11">
     <arcgis-zoom slot="top-left"></arcgis-zoom>
     <arcgis-expand id="address-search" slot="top-left" expand-icon="search" expand-tooltip="Search addresses" collapse-tooltip="Close address search">
-      <arcgis-search all-placeholder="Search for an address" suggestions-disabled></arcgis-search>
+      <arcgis-search all-placeholder="Search addresses" suggestions-disabled></arcgis-search>
     </arcgis-expand>
   </arcgis-map>
 </main>

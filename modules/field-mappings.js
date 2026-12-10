@@ -70,13 +70,13 @@ const builtins = [
   })
 ];
 export const profilePreparation = Object.freeze({
-  'att-mobility-voice-2025':'Combine Conn. Date and Conn. Time (UTC) into start_time with Z. Resolve Cell Location against the dated lookup; its coordinates are tower locations. Verify ET units and keep transaction legs distinct.',
-  'tmobile-cdr-2023':'Combine Date and (UTC) Time into start_time with Z. Resolve first and last LTE site/sector or LAC/cell pairs against the dated lookup. Tower coordinates are not handset estimates.',
-  'sprint-cdma-2023':'Verify the time basis for Start Date and End Date, resolve Mobile Role, and stage duration_seconds. Decode First Cell and Last Cell only for the confirmed CDMA layout; preserve leading zeros.',
+  'att-mobility-voice-2025':'Combine Conn. Date and Conn. Time (UTC) into start_time ending in Z. Use the dated lookup for Cell Location; its coordinates are for towers. Verify ET units and keep transaction legs separate.',
+  'tmobile-cdr-2023':'Combine Date and (UTC) Time into start_time ending in Z. Resolve first and last LTE site/sector or LAC/cell pairs against the dated lookup. Tower coordinates are not handset estimates.',
+  'sprint-cdma-2023':'Confirm the time basis for Start Date and End Date, resolve Mobile Role, and prepare duration_seconds. Decode First Cell and Last Cell only for the confirmed CDMA layout; preserve leading zeros.',
   'uscellular-volte-2025':'Separate call-detail rows from signaling rows. Stage start_time with the documented offset and use last_associated_antenna_key for the reported last location, not an inferred first sector.',
   'uscellular-messaging-2025':'Choose the documented message event time and stage start_time with its offset. Resolve a single sector only where location was reported. Do not infer voice duration.',
   'verizon':'Confirm the time basis of Seizure Dt Tm and resolve site/face keys using the verified switch crosswalk.',
-  'verizon-volte-historical':'Stage the documented start time as start_time with an explicit offset. If using the GMT column, append Z during preparation. Do not import RTT records with this profile.'
+  'verizon-volte-historical':'Put the documented start time in start_time with an explicit offset. For the GMT column, append Z. Do not use this profile for RTT records.'
 });
 const storageKey='cell-phone-analysis.field-mappings.v1';
 let memory;
@@ -133,7 +133,7 @@ export function detectMapping(kind,headers,state=loadMappings()){
   if(preferred){
     const fields=resolve(preferred.maps[kind],headers);
     const staged=builtinProfile(preferred.id)&&preferred.id!=='generic';
-    return {fields,requiresReview:!!staged,message:`Preferred profile: ${preferred.name} · ${Object.keys(fields).length} columns matched. ${staged?'Use staged sector keys and verify the export legend before validating.':'Review before validating.'}`};
+    return {fields,requiresReview:!!staged,message:`Preferred profile: ${preferred.name} · ${Object.keys(fields).length} columns matched. ${staged?'Before validating, use staged sector keys and check the export legend.':'Review before validating.'}`};
   }
   const scored=profiles.slice(1).filter(profile=>!builtinProfile(profile.id)).map(profile=>{
     const fields=resolve(profile.maps[kind],headers);
@@ -144,6 +144,6 @@ export function detectMapping(kind,headers,state=loadMappings()){
     const {profile,fields}=scored[0];
     return {fields,message:`Suggested profile: ${profile.name} · ${Object.keys(fields).length} columns matched. Review before validating.`};
   }
-  const suffix=scored.length>1&&scored[0].score===scored[1].score?' No clear profile match; choose a preferred profile in Settings if needed.':'';
+  const suffix=scored.length>1&&scored[0].score===scored[1].score?' No clear profile match. To use another profile, set it as the default in Settings.':'';
   return {fields:genericMap,message:`${generic.name}: ${Object.keys(genericMap).length} columns matched. Review before validating.${suffix}`};
 }

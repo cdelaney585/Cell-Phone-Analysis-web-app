@@ -15,12 +15,12 @@ const modeInfo={sector:['Calls by sector','Sector'],site:['Calls by tower','Towe
 export function chartData(mode,rows){
   const zone=displayTimeZone();
   const spatial=mode==='sector'||mode==='site';
-  if(mode==='dest'&&!rows.some(row=>row.dest))return {empty:'No destination values in this range. Load the call CSV and map its destination column.'};
+  if(mode==='dest'&&!rows.some(row=>row.dest))return {empty:'No destinations in range. Check the call CSV’s destination mapping.'};
   const counts=new Map();
   if(mode==='week'){
     const matrix=days.map(()=>Array(24).fill(0));
     for(const {ts} of rows){const {weekday,hour}=displayWeekdayHour(ts);if(weekday&&Number.isInteger(hour))matrix[days.indexOf(weekday)][hour]++;}
-    return {heading:modeInfo[mode][0],x:`Hour (${zone})`,note:`All call records in the selected range, grouped by weekday and hour in ${zone}. Repeated hours at daylight-saving transitions are combined.`,byWeekday:true,
+    return {heading:modeInfo[mode][0],x:`Hour (${zone})`,note:`All records in range, using ${zone}. Repeated hours when clocks turn back are combined.`,byWeekday:true,
       values:matrix.flatMap((hours,i)=>hours.map((total,h)=>({category:hourLabel(h),weekday:days[i],total})))};
   }
   if(mode==='hour')for(let i=0;i<24;i++)counts.set(hourLabel(i),0);
@@ -34,8 +34,8 @@ export function chartData(mode,rows){
   const entries=[...counts];
   if(mode!=='hour')entries.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
   const limit=mode==='hour'?24:15;
-  const base=mode==='site'?'Matched calls only. Towers without an ID are grouped by coordinates.':spatial?'Matched calls only.':'All call records in the selected range.';
-  return {heading:modeInfo[mode][0],x:mode==='hour'?`Hour (${zone})`:modeInfo[mode][1],note:entries.length>limit?`${base} Showing the top ${limit} of ${entries.length} groups.`:base,
+  const base=mode==='site'?'Matched calls only. Towers without IDs are grouped by coordinates.':spatial?'Matched calls only.':'All records in range.';
+  return {heading:modeInfo[mode][0],x:mode==='hour'?`Hour (${zone})`:modeInfo[mode][1],note:entries.length>limit?`${base} Top ${limit} of ${entries.length} groups by call count.`:base,
     values:entries.slice(0,limit).map(([category,total])=>({category,total}))};
 }
 
@@ -44,7 +44,7 @@ export function renderCallChart(parent,mode,rows){
   const make=(tag,content,p=parent)=>{const element=document.createElement(tag);element.textContent=content;p.append(element);return element;};
   if(data.empty){make('p',data.empty);return ()=>{};}
   make('h3',data.heading).className='call-chart-heading';
-  make('p',data.note+(data.byWeekday||mode==='hour'?' Scroll sideways to see all hours.':'')).className='call-chart-note';
+  make('p',data.note+(data.byWeekday||mode==='hour'?' Scroll across to see all hours.':'')).className='call-chart-note';
   const status=make('div','Loading chart…');status.setAttribute('role','status');
   const plot=make('div','');plot.className=`call-chart-plot${data.byWeekday||mode==='hour'?' call-chart-wide':''}`;
   if(data.byWeekday){
@@ -60,7 +60,7 @@ export function renderCallChart(parent,mode,rows){
   });
   let disposed=false,layer,chart,loading;
   const timeout=setTimeout(()=>errorMessage(),18000);
-  const errorMessage=()=>{clearTimeout(timeout);if(!disposed){status.textContent='The ArcGIS chart could not render. You can still open View chart data.';plot.hidden=true;}};
+  const errorMessage=()=>{clearTimeout(timeout);if(!disposed){status.textContent='Chart unavailable. Open View chart data for the table.';plot.hidden=true;}};
   (async()=>{
     const [{createModel},FeatureLayer]=await loadCharts();
     if(disposed)return;

@@ -22,7 +22,14 @@ header p{margin:.25rem 0 0;color:var(--calcite-color-text-2,#b0bac6)}
 #panel-left{grid-area:left;border-right:1px solid var(--calcite-color-border-2);overflow:auto}
 #panel-right{grid-area:right;min-width:0;min-height:0;border-left:1px solid var(--calcite-color-border-2);overflow:auto}
 #review-heading{font-size:16px;margin:0;padding:12px 12px 0}
-main{grid-area:map;min-width:0;min-height:0}
+main{grid-area:map;min-width:0;min-height:0;position:relative}
+.inline-time-scene{position:absolute;inset:0;visibility:hidden;display:grid;grid-template-rows:auto auto minmax(0,1fr);background:var(--calcite-color-background)}
+.inline-time-scene:not(:has(calcite-progress)){grid-template-rows:auto minmax(0,1fr)}
+.show-time-scene .inline-time-scene{visibility:visible}
+.show-time-scene>#analysis-map{visibility:hidden}
+.inline-scene-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;padding:6px 10px;background:var(--calcite-color-foreground-1);border-bottom:1px solid var(--calcite-color-border-2)}
+.inline-scene-header [role=status]{color:var(--calcite-color-text-2);font-size:12px}
+.inline-scene-canvas{min-width:0;min-height:0}
 arcgis-map{width:100%;height:100%;display:block}
 #panel-footer{grid-area:footer;min-width:0;min-height:0;border-top:1px solid var(--calcite-color-border-2);max-height:35vh;overflow:auto}
 .panel-body{padding:var(--app-space)}
@@ -34,6 +41,17 @@ arcgis-map{width:100%;height:100%;display:block}
 #workflow-rail{grid-area:workflow;display:flex;flex-direction:column;gap:4px;padding:6px 4px;border-right:1px solid var(--calcite-color-border-2);background:var(--calcite-color-foreground-1);overflow:auto;z-index:1}
 #workflow-rail button{flex:none}
 .workflow-availability{margin:0;color:var(--calcite-color-text-2)}
+#workflow-layers p{margin:0 0 var(--app-space-tight);color:var(--calcite-color-text-2);font-size:13px;line-height:1.45}
+#workflow-layers arcgis-layer-list{display:block;width:100%}
+.scene-timeline{display:grid;gap:8px;padding:10px 0 4px}
+.scene-timeline-caption{font-size:13px;font-weight:600}
+.scene-timeline calcite-slider{display:block;min-width:0;width:100%}
+.scene-timeline-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.scene-timeline-controls label{display:inline-flex;gap:6px;align-items:center;font-size:12px}
+.scene-timeline-controls select{font:inherit;padding:4px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-2)}
+.scene-timeline-help{margin:0;font-size:12px;color:var(--calcite-color-text-2)}
+.scene-call-label-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.scene-call-label-overlay > div{position:absolute;top:0;left:0;max-width:min(240px,80%);padding:3px 6px;border:1px solid #a78855;border-radius:4px;background:#17191de8;color:#fff2d7;font:600 12px/1.35 system-ui,sans-serif;text-align:center;white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:1020px){
   #workspace,#workspace.review-closed{grid-template-columns:80px minmax(238px,310px) minmax(0,1fr) 72px;grid-template-rows:minmax(360px,1fr) auto auto;grid-template-areas:'workflow left map rail' 'workflow left footer rail' 'workflow left right rail';overflow:auto}
   #analysis-rail,#workflow-rail{position:sticky;top:0;align-self:start;box-sizing:border-box;max-height:calc(100dvh - 100px)}
@@ -47,7 +65,17 @@ arcgis-map{width:100%;height:100%;display:block}
 }
 
 .display-settings{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
-.portal-layer-panel{box-sizing:border-box;width:min(300px,calc(100vw - 130px));max-height:min(55vh,400px);overflow:auto;padding:10px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);font:13px system-ui,sans-serif;overflow-wrap:anywhere}
+.portal-layer-panel{box-sizing:border-box;margin-block-start:12px;padding:12px;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);font:13px system-ui,sans-serif;overflow-wrap:anywhere}
+.portal-layer-panel form,.portal-layer-panel form label{display:grid;gap:5px}
+.portal-layer-panel form{gap:8px}
+.portal-layer-panel select{width:100%;min-height:32px;background:var(--calcite-color-foreground-1);color:inherit;border:1px solid var(--calcite-color-border-2);font:inherit}
+.portal-layer-panel p:empty{display:none}
+.portal-layer-panel .portal-layer-result{display:flex;align-items:center;gap:8px;width:100%;font-weight:400;cursor:pointer}
+.portal-layer-panel .portal-layer-result input{flex:none;min-height:0;width:16px;height:16px;margin:0;accent-color:var(--calcite-color-brand)}
+.portal-layer-result img{flex:none;width:44px;height:32px;object-fit:cover;border-radius:3px}
+.portal-layer-result small{display:block;color:var(--calcite-color-text-2)}
+.portal-layer-panel .portal-layer-results:not(:empty){margin-block:8px}
+.portal-layer-selection button:first-child:not(:disabled){background:var(--calcite-color-brand);color:var(--calcite-color-text-inverse);border-color:transparent}
 .portal-layer-panel h2,.portal-layer-panel h3{margin:0 0 8px;font-size:14px}
 .portal-layer-panel label{display:block;margin-bottom:4px;font-weight:600}
 .portal-layer-panel button,.portal-layer-panel input{min-height:32px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}

@@ -15,7 +15,7 @@ export async function install(id,{enterprise}) {
   const options=host.querySelector('.tower-options');
   const settings=make('div',null,options);settings.className='enterprise-job';settings.dataset.towerWkid='';
   const pane=make('div',null,host);pane.className='enterprise-job';pane.dataset.job='sites';options.after(pane);
-  const prerequisite='Choose a tower CSV and validate its columns, then run.';
+  const prerequisite='Validate the tower CSV before running the job.';
   const label=make('calcite-label','Projected output coordinate system (WKID)',settings);
   const wkid=make('calcite-input-number',null,label);wkid.min='1';wkid.step='1';wkid.value=String(DEFAULT_OUTPUT_WKID);
   const outputWkid=()=>String(wkid.value??'').trim()===''?DEFAULT_OUTPUT_WKID:Number(wkid.value);
@@ -30,7 +30,7 @@ export async function install(id,{enterprise}) {
   use.onclick=()=>{if(suggested)wkid.value=String(suggested.wkid);};
   refreshSuggestion();
   const run=make('calcite-button','Run tower job',pane);run.width='full';run.scale='s';
-  make('small',hasLines?'Runs the tower job, then generates sector lines automatically.':'Sector lines are not configured for this deployment.',pane);
+  make('small',hasLines?'Generates sector lines automatically if the tower job returns sites.':'Sector line generation is not configured.',pane);
   const status=make('small',prerequisite,pane);status.setAttribute('role','status');
   const diagnostics=jobErrorPanel(pane);
   const invalidator=e=>{
@@ -49,12 +49,12 @@ export async function install(id,{enterprise}) {
     options.open=false;
     const generation=sessionGeneration, context={revision:workspace.jobSnapshot().revision};
     context.unchanged=()=>pane.isConnected&&generation===sessionGeneration&&context.revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
-    if(!confirm(`Send the validated tower table to ArcGIS Enterprise${hasLines?' and use the resulting tower points to generate sector lines':''}?`))return;
+    if(!confirm(`Send the validated tower table to the configured ArcGIS Enterprise service${hasLines?' and send any resulting tower points to the sector lines tool':''}?`))return;
     await finish('sites',onStatus=>enterprise.run(input,wkidValue,onStatus),context);
   });
   async function finish(kind,operation,context,retrying=false){
     if(busy)return;
-    if(!context.unchanged()){diagnostics.clear();status.textContent='The case inputs changed. The old results will not be applied.';return;}
+    if(!context.unchanged()){diagnostics.clear();status.textContent='Case inputs changed. Results will not be applied.';return;}
     const progress=beginGpProgress();if(!progress){status.textContent='Another ArcGIS job is already running.';return;}
     let tool=jobs[kind].name;
     const update=message=>{status.textContent=message;progress.update(tool,message);};
@@ -62,7 +62,7 @@ export async function install(id,{enterprise}) {
     update(retrying?'Retrying result retrieval…':'Starting tower job…');
     const apply=async()=>{
       const results=await operation(update);
-      if(!context.unchanged()){status.textContent='The job completed, but the case inputs changed. Results were not applied.';return false;}
+      if(!context.unchanged()){status.textContent='Case inputs changed during the job. Results were not applied.';return false;}
       const rendering=showJobOutput(workspace,kind,results,update,kind==='lines'?['sites','lines']:['sites']);
       context.revision=workspace.jobSnapshot().revision;
       const {count,zoomed}=await rendering;
@@ -81,8 +81,8 @@ export async function install(id,{enterprise}) {
         if(!await apply())return;
       }
       status.textContent=kind==='lines'?'Tower points, sectors, and sector lines added to the map.':'Tower points and sectors added to the map.';
-      if(!context.count)status.textContent=kind==='lines'?'Tower outputs are on the map. The sector-lines job returned no mappable features.':'Tower job finished. No mappable features were returned.';
-      if(context.count)status.textContent+=context.zoomed?' Zoomed to the output extent.':' Could not zoom to the output extent. Use Zoom to results to try again.';
+      if(!context.count)status.textContent=kind==='lines'?'Tower outputs are on the map. The sector-lines job returned no mappable features.':'The tower job returned no mappable features.';
+      if(context.count)status.textContent+=context.zoomed?' Zoomed to results.':' Could not zoom automatically. Use Zoom to results.';
     }catch(error){
       const prefix=kind==='lines'?'Tower results were added. Sector lines: ':'';
       if(error?.diagnostic){status.textContent=prefix+error.message;diagnostics.show(error,tool,context.unchanged()?retry=>finish(kind,retry,context,true):null);}

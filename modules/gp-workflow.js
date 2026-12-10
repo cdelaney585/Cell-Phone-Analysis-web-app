@@ -11,8 +11,8 @@ export const jobs = Object.freeze({
 });
 
 export function makeCallParameters(rows, sets, options={}) {
-  if (!rows?.length) throw Error('Validate a call CSV first.');
-  if (rows.some(r=>!Number.isFinite(r.ts)||!r.cell||!r.sub||[r.cell,r.sub,r.dest||''].some(v=>v.length>255))) throw Error('Call rows need valid timestamps, cell and subscriber IDs, and text fields of up to 255 characters.');
+  if (!rows?.length) throw Error('Validate the call CSV first.');
+  if (rows.some(r=>!Number.isFinite(r.ts)||!r.cell||!r.sub||[r.cell,r.sub,r.dest||''].some(v=>v.length>255))) throw Error('Each call row needs a valid timestamp, cell ID, and subscriber ID. Limit cell, subscriber, and destination values to 255 characters each.');
   const field=(name,type,length)=>({name,alias:name,type,...(length?{length}:{})});
   const fields=[field('OBJECTID','esriFieldTypeOID'),field('SyntheticID','esriFieldTypeString',255),field('Subscriber','esriFieldTypeString',255),field('EventTime','esriFieldTypeDate',8)];
   const hasDestination=options.hasDestination??rows.some(r=>r.dest);
@@ -38,10 +38,10 @@ export function makeDerivedParameters(kind, sets) {
   if(!calls?.features?.length)throw Error('No matched call points are available.');
   const find=name=>calls.fields?.find(f=>f.name===name);
   const date=find('STARTTIME');
-  if(!date)throw Error('Matched call points do not have a STARTTIME field.');
+  if(!date)throw Error('Matched call points are missing the STARTTIME field.');
   if(kind==='time')return {in_features:calls,date_field:date,time_z_unit:{time:1,units:'esriTimeUnitsSeconds'}};
   const group=find('SUBSCRIBER');
-  if(!group)throw Error('Matched call points do not have a SUBSCRIBER field.');
+  if(!group)throw Error('Matched call points are missing the SUBSCRIBER field.');
   return {in_features:calls,date_field:date,group_field:group,error_on_duplicate_timestamps:false};
 }
 
@@ -68,8 +68,8 @@ export async function readJobResults(kind,task,job,request,results={},outputs=jo
     });
     if(data?.error)throw data.error;
     const f=data?.value;
-    if(f?.exceededTransferLimit)throw Error('ArcGIS exceeded the feature transfer limit. The truncated output was not added.');
-    if(!Array.isArray(f?.features))throw Error('ArcGIS did not return an inline feature set for this output.');
+    if(f?.exceededTransferLimit)throw Error('ArcGIS exceeded the feature transfer limit. The app did not add the incomplete output.');
+    if(!Array.isArray(f?.features))throw Error('ArcGIS did not return an inline feature set.');
     if(f.features.length&&!f.spatialReference)throw Error('ArcGIS returned features without a spatial reference.');
     if(kind==='time'&&f.features.length){
       // Some GP result serializers omit geometry Z even when returnZ is requested.
@@ -78,7 +78,7 @@ export async function readJobResults(kind,task,job,request,results={},outputs=jo
         const {x,y,z}=row.geometry??{};
         const height=Number.isFinite(z)?z:row.attributes?.ZVALUE;
         if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(height))
-          throw Error('ArcGIS returned a time point without valid coordinates or a finite height (geometry.z or ZVALUE).');
+          throw Error('ArcGIS returned a time point with invalid coordinates or height (geometry.z or ZVALUE).');
         const start=row.attributes?.STARTTIME;
         if(start==null||start===''||!Number.isFinite(Number(start)))
           throw Error('ArcGIS returned a time point without a valid STARTTIME.');

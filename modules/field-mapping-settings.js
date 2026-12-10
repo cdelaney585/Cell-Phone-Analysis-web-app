@@ -12,7 +12,7 @@ export function mountMappingSettings(parent){
   icon('table',launch);
   const launchText=add('span','',launch);
   add('strong','CSV field mappings',launchText);
-  add('small','Manage header profiles',launchText);
+  add('small','Manage mapping profiles',launchText);
   icon('chevron-right',launch);
   launch.setAttribute('aria-haspopup','dialog');
   launch.setAttribute('aria-controls','csv-mapping-dialog');
@@ -24,7 +24,7 @@ export function mountMappingSettings(parent){
   const titleBlock=add('div','',header);
   add('span','IMPORT SETTINGS',titleBlock).className='mapping-eyebrow';
   const heading=add('h2','CSV field mappings',titleBlock);heading.id='csv-mapping-heading';
-  add('p','Match spreadsheet headers to the fields each tool uses.',titleBlock);
+  add('p','Match CSV headers to app fields.',titleBlock);
   const close=button('Close',header);close.autofocus=true;
   launch.onclick=()=>root.showModal();
   close.onclick=()=>root.close();
@@ -39,7 +39,7 @@ export function mountMappingSettings(parent){
   add('summary','Default profiles for new uploads',defaultsPanel);
   const selectors=add('div','',defaultsPanel);selectors.className='mapping-selectors';
   const preferred={sites:labeled('Tower CSV profile','select',selectors),calls:labeled('Call CSV profile','select',selectors)};
-  add('p','These preferences apply to the next CSV you load.',defaultsPanel);
+  add('p','Defaults apply when you load a CSV, not to files already loaded.',defaultsPanel);
   const editor=add('div','',body);editor.className='mapping-fields';
   let activeKind='sites';
   const footer=add('footer','',frame);footer.className='mapping-dialog-footer';
@@ -47,7 +47,7 @@ export function mountMappingSettings(parent){
   const status=add('p','',footer);status.setAttribute('role','status');
   let draft,dirty=false;
   const report=message=>{status.textContent=message;};
-  function persist(message){report(saveMappings(state)?message:`${message} Browser storage is unavailable; changes last only until reload.`);}
+  function persist(message){report(saveMappings(state)?message:`${message} Browser storage is unavailable. Changes last until you reload.`);}
   function refreshLists(){
     const profiles=mappingProfiles(state);
     for(const [kind,select] of Object.entries(preferred)){
@@ -65,7 +65,7 @@ export function mountMappingSettings(parent){
     if(Object.hasOwn(profilePreparation,draft.id))add('p',profilePreparation[draft.id],editor).className='mapping-help';
     const controls={}, sections={}, switches={};
     const modes=add('div','',editor);modes.className='mapping-modes';modes.setAttribute('role','group');modes.setAttribute('aria-label','Tool field mappings');
-    add('p','Enter one header per line, best match first. Leave a field blank to skip it.',editor).className='mapping-help';
+    add('p','Enter one header per line, in priority order. Leave a field blank to skip it.',editor).className='mapping-help';
     const selectKind=kind=>{
       activeKind=kind;
       for(const key of Object.keys(sections)){
@@ -105,7 +105,7 @@ export function mountMappingSettings(parent){
     };
     cancel.onclick=()=>{open(snapshot||mappingProfiles(state)[0]);report('Unsaved changes discarded.');};
     if(remove)remove.onclick=()=>{
-      if(!confirm(defaults?'Restore the built-in mappings for this profile?':'Delete this mapping profile?'))return;
+      if(!confirm(defaults?'Restore this profile to its built-in defaults?':'Delete this profile?'))return;
       const pref=Object.fromEntries(Object.entries(state.preferred).map(([kind,id])=>[kind,!defaults&&id===draft.id?'':id]));
       state={preferred:pref,profiles:state.profiles.filter(p=>p.id!==draft.id)};
       open(defaults||mappingProfiles(state)[0]);persist(defaults?'Starter defaults restored.':'Profile deleted.');
@@ -121,7 +121,7 @@ export function mountMappingSettings(parent){
   copy.onclick=()=>{if(canSwitch()){const original=draft;open({name:`${original.name} copy`,maps:original.maps});editor.querySelector('input').focus();report('');}};
   for(const [kind,select] of Object.entries(preferred))select.onchange=()=>{
     state={...state,preferred:{...state.preferred,[kind]:select.value}};
-    persist('CSV profile preference saved.');
+    persist('Default CSV profile updated.');
   };
   open(mappingProfiles(state)[0]);
   return ()=>{root.onclose=null;root.remove();launch.remove();};
