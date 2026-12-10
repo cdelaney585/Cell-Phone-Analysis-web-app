@@ -34,7 +34,7 @@
       </fieldset>
       <calcite-label layout="inline"><calcite-checkbox id="show-call-labels" checked></calcite-checkbox>Show call labels</calcite-label>
       <h3 class="map-layer-heading">2D map layers</h3>
-      <p>Check layers to show them on the 2D map. Drag to change the drawing order. In a layer’s <strong>Menu</strong>, select <strong>Zoom to layer</strong> or <strong>Layer details</strong> to toggle its legend and adjust transparency. Portal layers are for reference only.</p>
+      <p>Check layers to show them on the 2D map. Drag to change the drawing order. Open a layer’s <strong>More</strong> menu for <strong>Legend</strong>, <strong>Transparency</strong>, or <strong>Zoom to layer</strong>.</p>
       <arcgis-layer-list-next id="analysis-layer-list" visibility-appearance="checkbox" drag-enabled min-drag-enabled-items="2" show-filter min-filter-items="5" filter-placeholder="Filter layers" show-errors></arcgis-layer-list-next>
     </section>
   </calcite-panel>
@@ -45,9 +45,11 @@
     <arcgis-expand id="address-search" slot="top-left" expand-icon="search" expand-tooltip="Search addresses" collapse-tooltip="Close address search">
       <arcgis-search all-placeholder="Search addresses" suggestions-disabled></arcgis-search>
     </arcgis-expand>
-    <arcgis-expand id="basemap-switcher" slot="top-right" expand-icon="basemap" expand-tooltip="Switch basemap" collapse-tooltip="Close basemap gallery">
+    <arcgis-expand id="basemap-switcher" slot="top-right" group="map-tools" expand-icon="basemap" expand-tooltip="Switch basemap" collapse-tooltip="Close basemap gallery">
       <arcgis-basemap-gallery></arcgis-basemap-gallery>
     </arcgis-expand>
+    <arcgis-expand id="portal-layer-widget" slot="top-right" mode="floating" expand-icon="plus" expand-tooltip="Add Data" collapse-tooltip="Close Add Data" group="map-tools"></arcgis-expand>
+    <arcgis-expand id="map-sketch-widget" slot="top-right" mode="floating" expand-icon="pencil" expand-tooltip="Sketch" collapse-tooltip="Close Sketch" group="map-tools"></arcgis-expand>
   </arcgis-map>
 </main>
 <aside id="panel-right" aria-labelledby="review-heading"><h2 id="review-heading">Charts</h2><div class="panel-body"></div></aside>

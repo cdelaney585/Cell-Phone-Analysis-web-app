@@ -16,7 +16,8 @@ export function install(id,{enterprise}) {
   for(const [kind,label,prerequisite] of specs){
     const available=enterprise?.available(kind);
     if(kind!=='calls'&&!available&&!enterprise?.available('calls'))continue;
-    const host=document.getElementById(`workflow-${kind}`)?.firstElementChild;
+    const section=document.getElementById(`workflow-${kind}`);
+    const host=kind==='calls'?section:section?.firstElementChild;
     if(!host)throw Error(`Workflow section is unavailable for ${kind}.`);
     const box=add(host,'div','');box.className='enterprise-job';box.dataset.job=kind;
     const options=kind==='calls'?host.querySelector('[data-call-options]'):null;

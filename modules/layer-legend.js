@@ -8,7 +8,6 @@ const compareLabels = new Intl.Collator(undefined, {numeric: true});
 export function mountLayerLegend({parent, layer, title, mapElement, onToggle}) {
   const disclosure = document.createElement('details');
   disclosure.className = 'layer-legend';
-  // Layer List flow content lives inside the component's shadow root.
   disclosure.style.cssText = 'min-width:0;border-block:1px solid var(--calcite-color-border-3);padding-block:6px;font-size:13px';
   const summary = document.createElement('summary');
   summary.textContent = 'Legend';
@@ -103,7 +102,7 @@ export function mountLayerLegend({parent, layer, title, mapElement, onToggle}) {
       });
     } else if (!legend) {
       legend = document.createElement('arcgis-legend');
-      legend.autoDestroyDisabled = true; // The Layer List flow can detach its panel.
+      legend.autoDestroyDisabled = true; // The app detaches the panel when switching actions.
       legend.referenceElement = mapElement;
       legend.ignoreLayerVisibility = true;
       legend.layerInfos = [{layer,title}];
@@ -116,7 +115,7 @@ export function mountLayerLegend({parent, layer, title, mapElement, onToggle}) {
     onToggle(disclosure.open);
     if (disclosure.open) refresh();
   });
-  return {refresh, remove() {
+  return {refresh, open() {disclosure.open = true;}, remove() {
     disposed = true;
     version++;
     if (frame != null) cancelAnimationFrame(frame);

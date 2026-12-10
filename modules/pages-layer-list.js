@@ -8,7 +8,7 @@ const localDescriptions = {
   'Call sequence': 'Lines show call order, not travel routes.',
   'Call sectors': 'Calls by sector, colored by destination phone number. Gray means the destination is unavailable.',
   'Call records': 'Calls by site, colored by destination phone number. Gray means the destination is unavailable.',
-  'Case annotations': 'Notes placed on the 2D map during this session.',
+  'Case annotations': 'Drawings and text created with Sketch on the 2D map during this session.',
   '3D time results': 'Time-sequence points displayed on the 2D map.',
   'Provider-estimated call locations': 'Location estimates supplied by the provider, not confirmed device positions.',
   'Timing advance bands': 'Modeled distance bands based on timing advance.'
@@ -43,26 +43,40 @@ export async function install(id) {
   details.setAttribute('aria-label','Layer details');
   list.after(details);
   const options = new WeakMap();
-  let selected;
+  const actionLabels = {'layer-legend':'Legend', 'layer-transparency':'Transparency', 'layer-details':'Layer details'};
+  let selected, selectedAction;
   function closeDetails() {
     details.hidden = true;
     details.replaceChildren();
-    selected = undefined;
+    selected = selectedAction = undefined;
   }
-  function toggleDetails(item) {
-    if (selected === item) {closeDetails();return;}
+  function showOption(item, action) {
+    if (action === 'layer-details' && selected === item && selectedAction === action) {closeDetails();return;}
     const option = options.get(item);
-    if (!option) return;
-    selected = item;
-    details.replaceChildren(option.content);
-    details.hidden = false;
+    const section = option?.sections[action];
+    if (!section) return;
+    const label = actionLabels[action];
+    if (selected !== item || selectedAction !== action) {
+      selected = item;
+      selectedAction = action;
+      option.heading.textContent = `${label}: ${item.title}`;
+      details.setAttribute('aria-label', option.heading.textContent);
+      option.content.replaceChildren(option.heading, section);
+      details.replaceChildren(option.content);
+      details.hidden = false;
+    }
+    if (action === 'layer-legend') option.legend.open();
     option.refresh();
-    option.heading.focus();
-    recordSessionAction('Map layers',`Layer details opened (${option.labelText})`);
+    // Let the layer-list menu finish returning focus before focusing the opened control.
+    requestAnimationFrame(() => {
+      if (selected !== item || selectedAction !== action) return;
+      (action === 'layer-transparency' ? section.querySelector('input') : option.heading).focus();
+    });
+    recordSessionAction('Map layers',`${label} opened (${option.labelText})`);
   }
   let zoomRequest = 0;
-  const zoomToLayer = async ({detail}) => {
-    if (detail.action.id === 'layer-details') {toggleDetails(detail.item);return;}
+  const handleAction = async ({detail}) => {
+    if (Object.hasOwn(actionLabels, detail.action.id)) {showOption(detail.item, detail.action.id);return;}
     if (detail.action.id !== 'zoom-to-layer') return;
     const {layer, title} = detail.item;
     const label=Object.hasOwn(localDescriptions,title)&&Object.values(window.__esriLayers).includes(layer)?title:'Reference layer';
@@ -87,26 +101,34 @@ export async function install(id) {
       if (request === zoomRequest) status.textContent = error?.name === 'AbortError' ? '' : `Could not zoom to ${title}.`;
     }
   };
-  list.addEventListener('arcgisTriggerAction', zoomToLayer);
+  list.addEventListener('arcgisTriggerAction', handleAction);
   list.listItemCreatedFunction = ({item}) => {
     const layer = item.layer;
     if (!layer) return;
-    item.actionsSections = [[{id: 'layer-details', title: 'Layer details', icon: 'information'}, {id: 'zoom-to-layer', title: 'Zoom to layer', icon: 'zoom-to-object'}]];
+    const supportsTransparency = typeof layer.opacity === 'number';
+    const actions = [{id:'layer-legend', title:actionLabels['layer-legend'], icon:'legend'}];
+    if (supportsTransparency) actions.push({id:'layer-transparency', title:actionLabels['layer-transparency'], icon:'transparency'});
+    actions.push({id:'layer-details', title:actionLabels['layer-details'], icon:'information'}, {id:'zoom-to-layer', title:'Zoom to layer', icon:'zoom-to-object'});
+    item.actionsSections = [actions];
     const content = document.createElement('div');
     content.className = 'layer-list-details';
-    const heading = make('h4', content, `Layer details: ${item.title}`);
+    const heading = make('h4', content);
+    const info = document.createElement('div');
+    const legendSection = document.createElement('div');
+    const sections = {'layer-details':info, 'layer-legend':legendSection};
     heading.tabIndex = -1;
     const portalItem = layer.portalItem;
     const isLocal = Object.values(window.__esriLayers).includes(layer);
-    make('p', content, isLocal ? (localDescriptions[item.title] ?? 'Layer from the current session.') : '2D reference layer; not used for analysis.');
+    make('p', info, isLocal ? (localDescriptions[item.title] ?? 'Layer from the current session.') : '2D reference layer; not used for analysis.');
     const labelText=isLocal&&Object.hasOwn(localDescriptions,item.title)?item.title:'Reference layer';
-    const legend = mountLayerLegend({parent:content,layer,title:item.title,mapElement,
+    const legend = mountLayerLegend({parent:legendSection,layer,title:item.title,mapElement,
       onToggle:open=>recordSessionAction('Map layers',`${open?'Show':'Hide'} legend (${labelText})`)
     });
     let sync = () => {};
     // Map-image sublayers and ordinary operational layers both expose opacity.
-    if (typeof layer.opacity === 'number') {
-      const label = make('calcite-label', content);
+    if (supportsTransparency) {
+      const transparency = sections['layer-transparency'] = document.createElement('div');
+      const label = make('calcite-label', transparency);
       const value = make('span', label);
       const range = make('input', label);
       range.type = 'range';
@@ -115,7 +137,7 @@ export async function install(id) {
       range.step = '1';
       range.setAttribute('aria-label', `Transparency for ${item.title}`);
       parameterHelp(range,'How much of the map shows through this layer: 0% is opaque and 100% is invisible. This only affects the 2D display.');
-      const reset = make('calcite-button', content, 'Reset transparency');
+      const reset = make('calcite-button', transparency, 'Reset transparency');
       reset.scale = 's';
       reset.appearance = 'outline';
       const initialOpacity = layer.opacity;
@@ -130,7 +152,7 @@ export async function install(id) {
       reset.addEventListener('click',()=>recordSessionAction('Map layers',`Transparency reset (${labelText})`));
     }
     const refresh = () => {sync();legend.refresh();};
-    options.set(item,{content,heading,refresh,labelText});
+    options.set(item,{content,heading,sections,legend,refresh,labelText});
     const watch = reactive.watch(() => [layer.opacity, layer.visible], ([,visible],[,wasVisible]) => {
       if(selected===item)refresh();
       if(visible!==wasVisible&&userEditingUntil&&performance.now()<userEditingUntil)recordSessionAction('Map layers',`${visible?'Show':'Hide'} ${labelText}`);
@@ -145,7 +167,7 @@ export async function install(id) {
     if (portalItem?.id) {
       const portalUrl = portalItem.portal?.url;
       if (portalUrl?.startsWith('https://')) {
-        const link = make('a', content, 'Open Portal item');
+        const link = make('a', info, 'Open Portal item');
         link.href = `${portalUrl.replace(/\/$/, '')}/home/item.html?id=${encodeURIComponent(portalItem.id)}`;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -157,7 +179,7 @@ export async function install(id) {
     zoomRequest++;
     order.remove();
     for(const name of interactionEvents)list.removeEventListener(name,markLayerInteraction,true);
-    list.removeEventListener('arcgisTriggerAction', zoomToLayer);
+    list.removeEventListener('arcgisTriggerAction', handleAction);
     status.remove();
     closeDetails();
     details.remove();

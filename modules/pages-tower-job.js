@@ -8,12 +8,11 @@ import { beginGpProgress, showJobOutput } from './gp-progress.js';
 export async function install(id,{enterprise}) {
   const m=window.__prowork.module(id);
   const available=Boolean(enterprise?.available('sites'));
-  const root=document.querySelector('#panel-left calcite-block');
+  const host=document.getElementById('workflow-sites');
   const workspace=window.__app['cdr-workspace'], view=window.__esriView;
   const hasLines=Boolean(enterprise?.available('lines'));
   let busy=false, sessionGeneration=0, clearedInput;
   function make(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;}
-  const host=root.firstElementChild;
   const options=host.querySelector('.tower-options');
   const settings=make('section',null,host);settings.className='enterprise-job tower-step';settings.dataset.towerWkid='';options.before(settings);
   make('h3','2. Select where the tower data is located',settings).className='tower-step-title';

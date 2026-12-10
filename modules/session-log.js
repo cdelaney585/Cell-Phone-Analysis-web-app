@@ -13,7 +13,7 @@ export function recordSessionAction(area,action){
 const actionLabels=new Set([
   'Load towers','Match calls','Map','Print','Timeline','Charts','Records','Settings','2D','3D by time','Back to 2D map',
   'Validate parameters','Validate columns','Run tower tool','Run call matching','Save session','Publish private layers','Clear session',
-  'Place note on map','Undo last note','Print map & records','Previous','Next','Play','Pause','Full range','Zoom to results',
+  'Print map & records','Previous','Next','Play','Pause','Full range','Zoom to results',
   'Browse portal layers','Add selected','Clear selection','Load more','Search','Zoom to','Remove','Reset transparency','View chart data',
   'Switch to light mode','Switch to dark mode','CSV field mappings','Close','Cancel','Copy error details','Retry result retrieval',
   'Copy tower job inputs','Generate tower sectors','Run tool','Edit','Duplicate','Reset','Delete','Save','New profile','Open Portal item','Sign in to ArcGIS Enterprise','Retry sign-in'
