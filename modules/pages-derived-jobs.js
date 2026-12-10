@@ -9,7 +9,7 @@ export function install(id,{enterprise}) {
   const add=(parent,tag,message)=>{const el=document.createElement(tag);el.textContent=message;parent.append(el);return el;};
   const controls={};
   const specs=[
-    ['calls','Run call matching','Complete step 3 and run the tower job for the same case before matching calls.'],
+    ['calls','Run call matching','Validate the call parameters in step 2 and run the tower job for the same case before matching calls.'],
     ['lines',null,'Runs automatically for sectors returned by call matching.'],
     ['tracks',null,'Runs automatically if call matching returns points.'],
     ['time',null,'Runs automatically if call matching returns points.']
@@ -24,7 +24,7 @@ export function install(id,{enterprise}) {
     const box=add(host,'div','');box.className='enterprise-job';box.dataset.job=kind;
     if(kind==='lines')add(box,'h4','Call sector lines');
     const options=kind==='calls'?host.querySelector('[data-call-options]'):null;
-    if(options){box.classList.add('tower-step');add(box,'h3','4. Run tool').className='tower-step-title';}
+    if(options){box.classList.add('tower-step');add(box,'h3','3. Run tool').className='tower-step-title';}
     if(kind==='time')host.querySelector('calcite-button')?.before(box);
     const button=label?add(box,'calcite-button',label):null;
     if(button){button.scale='s';button.width='full';button.appearance='outline';button.disabled=!available;}

@@ -122,11 +122,11 @@ function fileUI(p,k,keys,label,options,callValidation){
       if(adjustments.repeated)details.push(`${adjustments.repeated} repeated clock time(s) used the first occurrence`);
       if(adjustments.skipped)details.push(`${adjustments.skipped} skipped clock time(s) moved forward by the clock change`);
       const notice=`${rows.length.toLocaleString()} ${k==='sites'?'sector':'call'} rows validated.${details.length?` Review timestamp assumptions (${selected.inputTimeZone}): ${details.join('; ')}.`:''}`;
-      mappingStatus.textContent=notice;
+      mappingStatus.textContent=isCalls?detection.message:notice;
       if(isCalls)validationStatus.textContent=notice;
       announce(notice);
       recordSessionAction(isCalls?'Call matching':'Towers',`Validation succeeded (${rows.length} rows)`);
-      if(isCalls)options.open=false;
+
     };
     if(!isCalls)button(form,'Validate columns',validate,'solid');
     else{
@@ -137,7 +137,7 @@ function fileUI(p,k,keys,label,options,callValidation){
     }
   }, isCalls ? 'CSV containing the call records to match against the tower sectors.' : 'CSV containing tower-sector identifiers, coordinates, and any available coverage values.');
   if(isCalls){
-    p.after(options,callValidation);
+    p.after(options);
     resetCallForm=()=>{generation++;invalidateCalls();resetCallValidation();setTowerLayersVisible(true);form?.remove();form=undefined;options.open=false;delete maps.calls;};
   }
 }
@@ -146,11 +146,10 @@ const towerUpload=grid(p1);towerUpload.className='tower-step';make('h3','1. Choo
 fileUI(towerUpload,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet (.csv)',towerOptions);let resetCallForm;
 const callDetails=make('details');callDetails.className='tower-options call-options tower-step';callDetails.dataset.callOptions='';
 const callUpload=grid(p2);callUpload.className='tower-step';make('h3','1. Choose call spreadsheet',callUpload).className='tower-step-title';
-make('summary','2. Review call parameters',callDetails);
+make('summary','2. Review and validate call parameters',callDetails);
 text(callDetails,'Review the mapped columns and any optional settings. Use the same cell ID scheme as your tower spreadsheet. In Settings → Time zone, choose the zone for timestamps without a UTC offset before validating.').className='tower-step-help';
 make('div',null,callDetails).dataset.callColumns='';
-const callValidation=make('section');callValidation.className='tower-step enterprise-job';
-make('h3','3. Validate parameters',callValidation).className='tower-step-title';
+const callValidation=make('div',null,callDetails);callValidation.className='enterprise-job';
 fileUI(callUpload,'calls',['id','site','sector','network','time','sub','dest'],'Choose call spreadsheet (.csv)',callDetails,callValidation);
 text(towerUpload,'Export Excel sheets as UTF-8 CSV.');p1.append(towerOptions);text(towerOptions,'Review the mapped columns and sector coverage settings, then select Validate parameters.').className='tower-step-help';towerOptions.querySelector('summary').after(towerOptions.lastElementChild);
 const taskNames=['sites','calls','lines','tracks','time'];const titleMap={sites:'Tower sites',sector:'Tower sectors',lines:'Sector lines',calls:'Call records',callSectors:'Call sectors',estimated:'Provider-estimated call locations',bands:'Timing advance bands',tracks:'Call sequence',time:'3D time results',notes:'Case annotations'};const styles={sites:{type:'simple-marker',color:'#5de2db',style:'diamond',size:9,outline:{color:'#163034',width:1.5}},sector:{type:'simple-fill',color:[48,205,204,0.13],outline:{color:[48,205,204,0.78],width:1.4}},callSectors:{type:'simple-fill',color:[255,177,75,0.13],outline:{color:[255,177,75,0.8],width:1}},estimated:{type:'simple-marker',style:'square',size:9,color:'#ed9bfb',outline:{color:'#3d1d49',width:1}},bands:{type:'simple-fill',color:[224,135,244,0.22],outline:{color:'#e59cf8',width:1.5}},lines:{type:'simple-line',color:'#53e0dd',width:1.5,style:'dash'},tracks:{type:'simple-line',color:'#f8b355',width:2},time:{type:'simple-marker',style:'triangle',color:'#75d8ff',size:10,outline:{color:'#243c45',width:1}},calls:{type:'simple-marker',color:'#ffc575',size:8,outline:{color:'#2b2019',width:1.5}}};
