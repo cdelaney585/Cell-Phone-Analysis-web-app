@@ -6,7 +6,7 @@ const modules = [
   'cdr-workspace','cdr-layout','cdr-quick-start','cdr-control-fixes',
   'cdr-map-labels','cdr-visual-polish','cdr-local-workspace','cdr-workflow-width',
   'cdr-popup-source-details','cdr-timeline-map-sync',
-  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail','pages-portal-layers'
+  'cdr-tower-import-coverage','cdr-coverage-control-visibility','pages-tower-job','pages-derived-jobs','pages-analysis-rail','pages-portal-layers','pages-save-session'
 ];
 const startup = document.querySelector('#startup-status');
 const workspace = document.querySelector('#workspace');

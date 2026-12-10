@@ -6,6 +6,11 @@ body{font:14px system-ui,sans-serif;display:flex;flex-direction:column;backgroun
 header{padding:12px 18px;border-bottom:1px solid var(--calcite-color-border-2,#536070);display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:20px;margin:0}
 header p{margin:.25rem 0 0;color:var(--calcite-color-text-2,#b0bac6)}
+.portal-session-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#save-session-dialog label{display:block;margin-bottom:4px;font-weight:600}
+#save-session-name{box-sizing:border-box;width:100%;padding:8px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius);font:inherit}
+#save-session-dialog ul{padding-inline-start:1.4rem;overflow-wrap:anywhere}
+#save-session-dialog a{color:var(--calcite-color-brand)}
 #gp-progress:has(span:empty){display:none}
 #gp-progress{display:flex;align-items:center;gap:8px;padding:6px 18px;border-bottom:1px solid var(--calcite-color-border-2);background:var(--calcite-color-foreground-1);font-size:13px}
 #gp-progress[data-running]::before{content:"";width:10px;height:10px;flex:none;border:2px solid var(--calcite-color-border-1);border-top-color:var(--calcite-color-brand);border-radius:50%;animation:gp-spin .85s linear infinite}
