@@ -5,8 +5,8 @@ body{font:14px system-ui,sans-serif;display:flex;flex-direction:column;backgroun
 [hidden]{display:none!important}
 header{padding:12px 18px;border-bottom:1px solid var(--calcite-color-border-2,#536070);display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:20px;margin:0}
-.app-title{display:flex;align-items:center;gap:var(--app-space-tight)}
-.app-tower-icon{flex:none;color:var(--calcite-color-brand,currentColor)}
+.app-brand{position:relative;padding-inline-start:60px}
+.app-tower-icon{position:absolute;inset-block-start:0;inset-inline-start:0;width:46px;height:100%;color:var(--calcite-color-brand,currentColor)}
 header p{margin:.25rem 0 0;color:var(--calcite-color-text-2,#b0bac6)}
 body > header{justify-content:flex-start;flex-wrap:wrap}
 .portal-session-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px}
