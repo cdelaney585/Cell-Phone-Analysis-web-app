@@ -1,3 +1,4 @@
+import { parameterHelp, mappingMeaning } from './parameter-help.js';
 import { builtinProfile, loadMappings, mappingFields, mappingProfiles, profilePreparation, saveMappings } from './field-mappings.js';
 
 export function mountMappingSettings(parent){
@@ -32,13 +33,13 @@ export function mountMappingSettings(parent){
   const body=add('div','',frame);body.className='mapping-fields mapping-dialog-body';
   let state=loadMappings();
   const profileBar=add('section','',body);profileBar.className='mapping-profile-bar';
-  const picker=labeled('Profile to edit','select',profileBar);
+  const picker=labeled('Profile to edit','select',profileBar);parameterHelp(picker,'The saved set of CSV header matches you want to view or edit.');
   const actions=add('div','',profileBar);actions.className='mapping-actions';
   const create=button('New profile',actions), copy=button('Duplicate profile',actions);
   const defaultsPanel=add('details','',body);defaultsPanel.className='mapping-defaults';
   add('summary','Default profiles for new uploads',defaultsPanel);
   const selectors=add('div','',defaultsPanel);selectors.className='mapping-selectors';
-  const preferred={sites:labeled('Tower CSV profile','select',selectors),calls:labeled('Call CSV profile','select',selectors)};
+  const preferred={sites:labeled('Tower CSV profile','select',selectors),calls:labeled('Call CSV profile','select',selectors)};parameterHelp(preferred.sites,'The profile applied to newly uploaded tower CSVs. Auto-detect matches known header names.');parameterHelp(preferred.calls,'The profile applied to newly uploaded call CSVs. Auto-detect matches known header names.');
   add('p','Defaults apply when you load a CSV, not to files already loaded.',defaultsPanel);
   const editor=add('div','',body);editor.className='mapping-fields';
   let activeKind='sites';
@@ -61,7 +62,7 @@ export function mountMappingSettings(parent){
     const snapshot=mappingProfiles(state).find(p=>p.id===draft.id);
     editor.replaceChildren();
     buttons.replaceChildren();
-    const name=labeled('Profile name','input',editor);name.value=draft.name;name.maxLength=80;
+    const name=labeled('Profile name','input',editor);name.value=draft.name;name.maxLength=80;parameterHelp(name,'The display name used to identify this set of CSV field mappings.');
     if(Object.hasOwn(profilePreparation,draft.id))add('p',profilePreparation[draft.id],editor).className='mapping-help';
     const controls={}, sections={}, switches={};
     const modes=add('div','',editor);modes.className='mapping-modes';modes.setAttribute('role','group');modes.setAttribute('aria-label','Tool field mappings');
@@ -85,7 +86,7 @@ export function mountMappingSettings(parent){
         const row=fields.insertRow();
         const cell=add('th','',row);cell.scope='row';
         const fieldLabel=add('label',label,cell);
-        const el=add('textarea','',row.insertCell());el.id=`mapping-${kind}-${key}`;fieldLabel.htmlFor=el.id;
+        const el=add('textarea','',row.insertCell());el.id=`mapping-${kind}-${key}`;fieldLabel.htmlFor=el.id;parameterHelp(el,`${mappingMeaning(key)} Enter accepted CSV headers in priority order, one per line.`);
         el.value=(draft.maps[kind]?.[key]||[]).join('\n');el.rows=2;el.maxLength=2000;controls[kind][key]=el;
       }
     }

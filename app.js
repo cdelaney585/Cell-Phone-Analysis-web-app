@@ -1,4 +1,6 @@
 import { config } from './config.js';
+import { captureSessionActions, recordSessionAction } from './modules/session-log.js';
+recordSessionAction('Workspace','Session started');
 import { DEFAULT_OUTPUT_WKID, jobs, jobOutputNames, readJobResults, optionalOutputDiagnostic, callOptionalOutputLabels } from './modules/gp-workflow.js';
 import { JobDiagnostic, arcgisMessages, diagnosticRedactor } from './modules/job-diagnostics.js';
 
@@ -11,7 +13,7 @@ const modules = [
 const startup = document.querySelector('#startup-status');
 const workspace = document.querySelector('#workspace');
 const controllers = Object.create(null);
-const cleanups = [];
+const cleanups = [captureSessionActions()];
 const authConfigured = Boolean(config.portalUrl && config.oauthClientId);
 
 window.__app = controllers;
@@ -55,7 +57,9 @@ async function enableEnterprise() {
   signIn.hidden = false;
   let signedIn = false;
   async function refresh() {
+    const wasSignedIn=signedIn;
     signedIn = await identity.checkSignInStatus(sharing).then(()=>true,()=>false);
+    if(signedIn!==wasSignedIn)recordSessionAction('Portal',signedIn?'Signed in':'Sign-in ended');
     signIn.textContent = signedIn ? 'Signed in to ArcGIS Enterprise' : 'Sign in to ArcGIS Enterprise';
     signIn.disabled = signedIn;
     window.dispatchEvent(new Event('cdr-portal-session-change'));
@@ -63,7 +67,7 @@ async function enableEnterprise() {
   signIn.addEventListener('click',async()=>{
     signIn.loading=true;
     try { await identity.getCredential(sharing); await refresh(); }
-    catch { signIn.textContent='Retry sign-in'; }
+    catch { signIn.textContent='Retry sign-in';recordSessionAction('Portal','Sign-in not completed'); }
     finally { signIn.loading=false; }
   });
   await refresh();
@@ -171,7 +175,7 @@ async function start() {
   window.__esriMap = map.map;
   await Promise.all(['calcite-button','calcite-panel','calcite-dialog','calcite-block','calcite-slider','calcite-select','calcite-input-number'].map(tag=>customElements.whenDefined(tag)));
   let enterprise;
-  if(authConfigured){ try{enterprise=await enableEnterprise();}catch{ document.querySelector('#deployment-label').textContent='Fictional demo · Enterprise configuration unavailable'; } }
+  if(authConfigured){ try{enterprise=await enableEnterprise();}catch{ document.querySelector('#deployment-label').textContent='Fictional demo · Enterprise configuration unavailable';recordSessionAction('Portal','Enterprise configuration unavailable'); } }
   for (const id of modules) {
     const { install } = await import(`./modules/${id}.js`);
     await install(id,{enterprise});

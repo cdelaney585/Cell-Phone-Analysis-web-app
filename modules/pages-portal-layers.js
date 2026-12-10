@@ -1,3 +1,5 @@
+import { recordSessionAction } from './session-log.js';
+import { parameterHelp } from './parameter-help.js';
 const layerTypes=['Feature Service','Map Service','Image Service','Vector Tile Service','Stream Service','WMS','WMTS','WFS','OGCFeatureServer','KML','GeoJSON','CSV','Tile Layer','Group Layer','Oriented Imagery Layer','Web Tile Layer'];
 const layerQuery=`(${layerTypes.map(type=>`type:"${type}"`).join(' OR ')})`;
 const quote=value=>`"${String(value).replace(/[\\"]/g,'\\$&')}"`;
@@ -7,7 +9,7 @@ export async function install(id,{enterprise}) {
   const {map,view}=mapElement, host=document.querySelector('#workflow-layers');
   const make=(tag,parent,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;};
   const button=(parent,text)=>{const el=make('button',parent,text);el.type='button';return el;};
-  const panel=make('section',host);panel.className='portal-layer-panel';panel.setAttribute('aria-labelledby','portal-layer-heading');
+  const panel=make('section',host);panel.id='portal-layer-browser';panel.className='portal-layer-panel';panel.setAttribute('aria-labelledby','portal-layer-heading');
   const heading=make('h2',panel,'Browse portal layers');heading.id='portal-layer-heading';
   const form=make('form',panel);
   function selectField(labelText,id,options){
@@ -21,9 +23,12 @@ export async function install(id,{enterprise}) {
     ['all','All accessible layers'],['mine','My content'],['groups','My groups'],['org','My organization']
   ]);
   const group=selectField('Group','portal-layer-group',[]);group.parentElement.hidden=true;
+  parameterHelp(scope,'Where to search for reference layers: all accessible content, your content, your groups, or your organization.');
+  parameterHelp(group,'The Portal group whose layers appear when browsing your groups.');
   const label=make('label',form,'Search layers');label.htmlFor='portal-layer-search';
   const controls=make('div',form);controls.className='portal-layer-actions';
   const input=make('input',controls);input.id=label.htmlFor;input.type='search';input.maxLength=150;input.placeholder='Title, tag, or item ID';input.autocomplete='off';
+  parameterHelp(input,'A title, tag, or item ID to look for within the selected Portal scope.');
   const search=button(controls,'Search');search.type='submit';
   const status=make('p',panel);status.setAttribute('role','status');
   const toolbar=make('div',panel);toolbar.className='portal-layer-actions portal-layer-selection';
@@ -53,6 +58,7 @@ export async function install(id,{enterprise}) {
       const title=item.title||'Untitled layer', li=make('li',resultBox);
       const row=make('label',li);row.className='portal-layer-result';
       const pick=make('input',row);pick.type='checkbox';pick.checked=selected.has(item.id);pick.disabled=added.has(item.id)||importing;
+      parameterHelp(pick,'Select this layer to add it as a 2D map reference. It will not be used as an analysis input.');
       // Do not put credentials or private thumbnail URLs into DOM attributes.
       if(item.access==='public'&&item.thumbnailUrl){
         try{
@@ -104,6 +110,7 @@ export async function install(id,{enterprise}) {
     }
     if(generation!==epoch||dead)return;
     importing=false;redrawAdded();redrawResults();
+    recordSessionAction('Portal layers',`Add layers: ${count} added, ${failed.length} not added`);
     feedback.textContent=`Added ${count} ${count===1?'layer':'layers'}.${failed.length?` Could not add ${failed.length}: ${failed.join(', ')}. Check layer access and 2D map support.`:''}`;
     if(addSelected.disabled)status.focus();else addSelected.focus();
   }

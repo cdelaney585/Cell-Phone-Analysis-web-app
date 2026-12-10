@@ -1,4 +1,6 @@
+import { parameterHelp } from './parameter-help.js';
 import { beginGpProgress } from './gp-progress.js';
+import { recordSessionAction } from './session-log.js';
 import { prepareSession, publishSession, sessionName, sessionOutputs } from './session-publishing.js';
 
 export function install(id,{enterprise}){
@@ -14,6 +16,7 @@ export function install(id,{enterprise}){
   const label=make('label',form,'Session name');label.htmlFor='save-session-name';
   const input=make('input',form);input.id=label.htmlFor;input.type='text';input.required=true;input.maxLength=60;input.autocomplete='off';
   input.setAttribute('aria-describedby','save-session-help');
+  parameterHelp(input,'The name of the new Portal folder and the suffix used to identify the private layers published for this session.');
   const help=make('p',form,'Start with a letter or number. Use only letters, numbers, spaces, hyphens or underscores. Outputs are published as private layers in a new My Content folder. Existing items are not overwritten.');help.id='save-session-help';
   const preview=make('ul',form);preview.setAttribute('aria-label','Session outputs');
   const status=make('p',form);status.setAttribute('role','status');
@@ -58,7 +61,7 @@ export function install(id,{enterprise}){
     busy=true;save.loading=true;save.disabled=close.disabled=input.disabled=true;
     dialog.escapeDisabled=true;dialog.closeDisabled=true;
     const report=text=>{if(!dead){status.textContent=text;progress.update('Save session',text);}};
-    let final='';
+    let final='', outcome='Not completed';
     try{
       let plan;
       try{plan=prepareSession(snapshot.sets,input.value);}catch(error){final=error.message;return;}
@@ -93,15 +96,17 @@ export function install(id,{enterprise}){
       }
       const skipped=plan.skipped.length?` ${plan.skipped.length} missing or empty output${plan.skipped.length===1?' was':'s were'} skipped.`:'';
       if(result.failure){
+        outcome=result.completed.length?'Partially completed':'No layers verified';
         const {current,stage,message}=result.failure;
         if(current?.itemId){
           const link=make('a',make('li',results),`${current.title} (incomplete; inspect in Portal)`);
           link.href=`${enterprise.portalUrl}/home/item.html?id=${current.itemId}`;link.target='_blank';link.rel='noopener noreferrer';
         }
         final=`${result.completed.length} of ${plan.layers.length} layers verified. Stopped at ${stage}${current?` for ${current.title}`:''}: ${message}${attempted?' Check My Content before retrying. Portal may have kept items from this attempt.':''}${skipped}`;
-      }else final=`Saved ${result.completed.length} hosted feature layer${result.completed.length===1?'':'s'} in My Content → ${plan.name}.${skipped}`;
+      }else {outcome='Completed';final=`Saved ${result.completed.length} hosted feature layer${result.completed.length===1?'':'s'} in My Content → ${plan.name}.${skipped}`;}
     }catch{final='Could not verify the signed-in Portal account. Check connectivity and sign-in.';}
     finally{
+      recordSessionAction('Save session',outcome);
       if(!dead){status.textContent=final;dialog.escapeDisabled=false;dialog.closeDisabled=false;save.loading=false;close.disabled=input.disabled=false;close.textContent=attempted?'Close':'Cancel';}
       busy=false;progress.finish('Save session',final);if(!dead)sync();
     }

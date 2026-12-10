@@ -9,7 +9,35 @@ function loadCharts(){
 }
 const hourLabel=i=>`${String(i).padStart(2,'0')}:00`;
 const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-const weekdayColors=[[67,154,220],[233,125,54],[90,173,111],[181,134,226],[208,169,52],[46,181,184],[225,108,151]];
+const fullDays=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+function renderWeekHeatmap(make, data){
+  const wrapper=make('div','');wrapper.className='call-heat-scroll';wrapper.tabIndex=0;
+  wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','Weekday and hour heat chart. Scroll horizontally for more hours.');
+  const table=make('table','',wrapper);table.className='call-heat-map';
+  make('caption',`Call counts by weekday · ${data.x}`,table).className='call-heat-caption';
+  const head=make('thead','',table), headings=make('tr','',head);
+  make('th','Day',headings).scope='col';
+  for(let h=0;h<24;h++)make('th',hourLabel(h),headings).scope='col';
+  const body=make('tbody','',table), max=Math.max(0,...data.values.map(row=>row.total));
+  for(const [i,day] of days.entries()){
+    const tr=make('tr','',body), heading=make('th',day,tr);heading.scope='row';heading.title=fullDays[i];
+    for(const {category,total} of data.values.slice(i*24,(i+1)*24)){
+      const cell=make('td',total.toLocaleString(),tr);
+      cell.title=`${fullDays[i]} ${category} · ${total.toLocaleString()} ${total===1?'call':'calls'}`;
+      if(total){
+        const intensity=max===1?1:0.26+0.74*(total-1)/(max-1);
+        cell.className='has-calls';cell.style.setProperty('--heat-intensity',`${Math.round(100*intensity)}%`);
+      }
+    }
+  }
+  const legend=make('div','');legend.className='call-heat-legend';
+  make('span','0 calls',legend).className='call-heat-zero';
+  if(max){
+    const scale=make('span','',legend);scale.className=max>1?'call-heat-scale':'call-heat-scale single';scale.setAttribute('aria-hidden','true');
+    make('span',max>1?`1–${max.toLocaleString()} calls`:'1 call',legend);
+  }
+}
 const modeInfo={sector:['Calls by sector','Sector'],site:['Calls by tower','Tower'],dest:['Calls by destination','Destination'],hour:['Calls by hour','Hour'],week:['Calls by weekday and hour','Hour']};
 
 export function chartData(mode,rows){
@@ -45,18 +73,15 @@ export function renderCallChart(parent,mode,rows){
   if(data.empty){make('p',data.empty);return ()=>{};}
   make('h3',data.heading).className='call-chart-heading';
   make('p',data.note+(data.byWeekday||mode==='hour'?' Scroll across to see all hours.':'')).className='call-chart-note';
+  if(data.byWeekday){renderWeekHeatmap(make,data);return ()=>{};}
   const status=make('div','Loading chart…');status.setAttribute('role','status');
-  const plot=make('div','');plot.className=`call-chart-plot${data.byWeekday||mode==='hour'?' call-chart-wide':''}`;
-  if(data.byWeekday){
-    const key=make('ul','');key.className='call-chart-key';key.setAttribute('aria-label','Weekday color key');
-    days.forEach((day,i)=>{const item=make('li',day,key);item.style.borderInlineStartColor=`rgb(${weekdayColors[i].join(',')})`;});
-  }
+  const plot=make('div','');plot.className=`call-chart-plot${mode==='hour'?' call-chart-wide':''}`;
   const details=make('details','');details.className='call-chart-data';make('summary','View chart data',details);
   details.addEventListener('toggle',()=>{
     if(!details.open||details.querySelector('table'))return;
     const table=make('table','',details),head=make('thead','',table),header=make('tr','',head),body=make('tbody','',table);
-    for(const label of [...(data.byWeekday?['Weekday']:[]),data.x,'Calls']){const cell=make('th',label,header);cell.scope='col';}
-    for(const row of data.values){const tr=make('tr','',body);for(const v of [...(data.byWeekday?[row.weekday]:[]),row.category,row.total])make('td',String(v),tr);}
+    for(const label of [data.x,'Calls']){const cell=make('th',label,header);cell.scope='col';}
+    for(const row of data.values){const tr=make('tr','',body);for(const v of [row.category,row.total])make('td',String(v),tr);}
   });
   let disposed=false,layer,chart,loading;
   const timeout=setTimeout(()=>errorMessage(),18000);
@@ -65,26 +90,20 @@ export function renderCallChart(parent,mode,rows){
     const [{createModel},FeatureLayer]=await loadCharts();
     if(disposed)return;
     const fields=[{name:'ObjectID',alias:'Object ID',type:'oid'},{name:'category',alias:data.x,type:'string'}];
-    const series=data.byWeekday?days:['total'];
-    fields.push(...series.map(name=>({name,alias:data.byWeekday?name:'Calls',type:'integer'})));
-    const records=data.byWeekday?Array.from({length:24},(_,h)=>({category:hourLabel(h),...Object.fromEntries(days.map((day,i)=>[day,data.values[i*24+h].total]))})):data.values;
-    layer=new FeatureLayer({objectIdField:'ObjectID',geometryType:null,fields,source:records.map((attributes,i)=>({attributes:{ObjectID:i+1,...attributes}}))});
+    fields.push({name:'total',alias:'Calls',type:'integer'});
+    layer=new FeatureLayer({objectIdField:'ObjectID',geometryType:null,fields,source:data.values.map((attributes,i)=>({attributes:{ObjectID:i+1,...attributes}}))});
     loading=createModel({layer,chartType:'barChart'});
     const model=await loading;
     if(disposed)return;
     model.xAxisField='category';
     model.aggregationType='sum';
-    model.numericFields=series;
-    model.rotated=!data.byWeekday&&mode!=='hour';
+    model.numericFields=['total'];
+    model.rotated=mode!=='hour';
     model.legendVisibility=false;
     model.setAxisTitleText('Calls',1);
     model.chartTitleVisibility=false;
     model.colorMatch=false;
-    if(data.byWeekday){
-      model.stackedType='stacked';
-      weekdayColors.forEach((rgb,i)=>model.setSeriesColor([...rgb,255],i));
-    }
-    else model.setSeriesColor([0,140,191,255],0);
+    model.setSeriesColor([0,140,191,255],0);
     chart=document.createElement('arcgis-chart');
     chart.setAttribute('aria-label',data.heading);
     chart.animationsEnabled=false;

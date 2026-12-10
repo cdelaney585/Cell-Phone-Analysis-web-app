@@ -1,9 +1,12 @@
+import { parameterHelp, mappingMeaning } from './parameter-help.js';
 import { printCaseReport } from './print-report.js';
+import { recordSessionAction } from './session-log.js';
 import { buildCallOptions, callOptionParameters, readOptionalCallValues } from './call-options.js';
 import { displayTimeChange, displayTimeZone, formatDisplayTime, inferInputDateOrder, inputDateTimeHint, parseInputDateTime } from './display-time.js';
 import { renderCallChart } from './cdr-charts.js';
-import { detectMapping, hasRequiredMapping, mappingFields, waitForMappingControls } from './field-mappings.js';
+import { detectMapping, mappingFields, waitForMappingControls } from './field-mappings.js';
 import { markMissing, markMissingIds, missingParameterWarning } from './missing-parameters.js';
+import { buildDestinationStyle, colorWithAlpha, destinationOf } from './call-destination-style.js';
 import { sectorLabelEntries, sectorTextStyle } from './call-sector-labels.js';
 import { mountTimelinePlayback } from './scene-timeline.js';
 export async function install(id, config) {
@@ -12,41 +15,51 @@ const state={files:{},sets:{},rows:[],dataRows:[],notes:[],dark:true,page:0,mode
 const make=(tag,text,parent)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e};const text=(p,t)=>{const e=make('div',t,p);e.style.cssText='font-size:13px;line-height:1.48;overflow-wrap:anywhere';return e};const grid=(p)=>{const e=make('div',null,p);e.style.cssText='display:grid;gap:var(--app-space-tight,8px)';return e};const wrap=(region,label)=>grid(window.__prowork.showRegion(region,label));const left=wrap('left','Case workflow'),right=wrap('right','Review & patterns'),foot=wrap('footer','Timeline');
 const button=(p,t,fn,appearance='outline')=>{const e=make('calcite-button',t,p);e.kind='brand';e.appearance=appearance;e.scale='s';e.addEventListener('click',async()=>{try{await fn()}catch(err){announce(err.message||String(err),true)}});return e};
 const block=(p,title,description,open=false)=>{const b=make('calcite-block',null,p);b.heading=title;b.description=description;b.open=open;return [b,grid(b)]};
-const message=document.getElementById('session-status');const announce=(t,err=false)=>{message.hidden=!t;message.toggleAttribute('data-error',err);message.textContent=t};mod.onTeardown(()=>announce(''));
+const message=document.getElementById('session-status');const announce=(t,err=false)=>{message.hidden=!t;message.toggleAttribute('data-error',err);message.textContent=t;if(t&&err)recordSessionAction('Workspace','Action could not be completed')};mod.onTeardown(()=>announce(''));
 const [b1,p1]=block(left,'Load towers','Sites and coverage sectors',true),[b2,p2]=block(left,'Call matching','Match call records to tower sectors by cell ID'),[b3,p3]=block(left,'Print','Annotate the map or print a 2D report');
-const [bTracks,pTracks]=block(left,'Track segments','Review matched call points in time order on the 2D map');
-const [bTime,pTime]=block(left,'3D by time','View matched calls in 3D, with height showing elapsed time');
+const mapControls=document.getElementById('workflow-layers');
+const [bTracks]=block(mapControls,'2D track results','Lines show call order, not travel routes');
+const [bTime]=block(mapControls,'3D time results','Height represents elapsed time, not elevation');
 for(const [key,section] of Object.entries({sites:b1,calls:b2,tracks:bTracks,time:bTime,explore:b3}))section.id=`workflow-${key}`;
+mod.onTeardown(()=>{bTracks.remove();bTime.remove();});
 const busy=(el,fn)=>async()=>{el.loading=true;try{await fn()}finally{el.loading=false}};
-function drop(parent,label,accept,multi,handler){const box=grid(parent);box.style.cssText+=';padding:var(--app-space,12px);border:1px dashed var(--calcite-color-border-2);border-radius:4px';const f=make('input',null,box);f.type='file';f.accept=accept;f.multiple=multi;f.hidden=true;const b=button(box,label,()=>f.click());const m=text(box,'Drop a CSV here or choose a file.');const load=async files=>{if(!files.length)return;try{b.loading=true;await handler(files);m.textContent=files.map(x=>x.name).join(', ')}catch(e){announce(e.message,true)}finally{b.loading=false;f.value=''}};f.onchange=()=>load([...f.files]);box.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'};box.ondrop=e=>{e.preventDefault();load([...e.dataTransfer.files])};return box}
+function drop(parent,label,accept,multi,handler,description){const box=grid(parent);box.style.cssText+=';padding:var(--app-space,12px);border:1px dashed var(--calcite-color-border-2);border-radius:4px';const f=make('input',null,box);f.type='file';f.accept=accept;f.multiple=multi;f.hidden=true;const b=button(box,label,()=>f.click());parameterHelp(b,description);const m=text(box,'Drop a CSV here or choose a file.');const load=async files=>{if(!files.length)return;try{b.loading=true;await handler(files);m.textContent=files.map(x=>x.name).join(', ')}catch(e){announce(e.message,true)}finally{b.loading=false;f.value=''}};f.onchange=()=>load([...f.files]);box.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'};box.ondrop=e=>{e.preventDefault();load([...e.dataTransfer.files])};return box}
 function csv(s){const out=[];let row=[],a='',q=false;const add=()=>{row.push(a);a=''};for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){a+='"';i++}else if(q||a==='')q=!q;else a+=c}else if(!q&&c===',')add();else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;add();if(row.some(x=>x.trim()))out.push(row);row=[]}else a+=c}if(q)throw Error('A quoted CSV field was not closed.');add();if(row.some(x=>x.trim()))out.push(row);if(out.length<2)throw Error('The CSV needs headers and at least one record.');const h=out.shift().map(x=>x.replace(/^\uFEFF/,'').trim());if(h.some(x=>!x)||new Set(h).size!==h.length)throw Error('CSV headers must be nonblank and unique.');return {h,rows:out.map((r,i)=>{if(r.length!==h.length)throw Error(`CSV row ${i+2} has the wrong number of columns.`);return Object.fromEntries(h.map((k,j)=>[k,r[j].trim()]))})}}
 
 const maps={};
 function normalize(kind, options){const src=state.files[kind], f=maps[kind];if(!src)return [];const used=new Set();return src.rows.map((a,i)=>{const get=k=>a[f[k]?.value]||'';const site=get('site'),sec=get('sector'),network=get('network'),cell=get('id')||((site&&sec)?[network,site,sec].filter(Boolean).join('|'):'');const r={cell,site:site?[network,site].filter(Boolean).join('|'):'',row:i+2};if(!cell)throw Error(`CSV row ${i+2}: choose a combined cell ID or both tower and sector columns.`);if(kind==='sites'){if(used.has(cell))throw Error(`CSV row ${i+2}: duplicate cell ID ${cell}.`);used.add(cell);const x=Number(get('x')),y=Number(get('y')),az=Number(get('az'));if(!get('x')||!get('y')||Math.abs(x)>180||Math.abs(y)>90||!Number.isFinite(x+y)||!get('az')||!Number.isFinite(az)||az<0||az>360)throw Error(`CSV row ${i+2}: supply valid longitude, latitude and a bearing of 0–360°.`);return {...r,x,y,az}}if(!get('sub'))throw Error(`CSV row ${i+2}: supply a subscriber.`);const ts=parseInputDateTime(get('time'),options?.inputTimeZone,options?.timestampOptions);if(!Number.isFinite(ts))throw Error(`CSV row ${i+2}: invalid or ambiguous start timestamp. ${inputDateTimeHint}`);return {...r,ts,sub:get('sub'),dest:get('dest'),extra:readOptionalCallValues(a,i+2,options||{})}})}
 const invalidateCalls=()=>{callInput=null;callOptions=null;caseRevision++;};
-function fileUI(p,k,keys,label,options){
+function fileUI(p,k,keys,label,options,callValidation){
   let form, generation=0;
   const isCalls=k==='calls';
+  const validationStatus=callValidation?make('p','Choose a call spreadsheet first.',callValidation):null;
+  validationStatus?.setAttribute('role','status');
+  if(validationStatus)validationStatus.className='tower-step-help';
+  let validateCalls;
+  const validateButton=callValidation?button(callValidation,'Validate parameters',()=>validateCalls?.(),'solid'):null;
+  if(validateButton)validateButton.disabled=true;
+  const resetCallValidation=()=>{if(validateButton){validateCalls=undefined;validateButton.disabled=true;validationStatus.textContent='Choose a call spreadsheet first.';}};
   const picker=drop(p,label,'.csv',false,async ([file])=>{
     const mine=++generation;
     form?.remove();form=undefined;
     delete state.files[k];delete maps[k];
-    if(isCalls)invalidateCalls();
+    if(isCalls){invalidateCalls();resetCallValidation();}
     if(file.size>8e6)throw Error('Use a CSV smaller than 8 MB.');
     const input=await file.text();
     if(dead||mine!==generation)return;
     const src=csv(input);
+    recordSessionAction(isCalls?'Call matching':'Towers',`CSV loaded (${src.rows.length} rows)`);
     state.files[k]=src;
     form=grid(options.querySelector(isCalls?'[data-call-columns]':'[data-tower-columns]'));
     if(!isCalls)form.dataset.towerColumnForm='';
-    options.open=true;
+    if(isCalls||window.__app['pages-tower-job']?.locationReady())options.open=true;
     maps[k]={};
     const detection=detectMapping(k,src.h);
     form.mappingDetection=detection;
     form.inputFile=file;
     const mappingStatus=text(form,detection.message);mappingStatus.setAttribute('role','status');
     for(const key of keys){
-      const l=make('calcite-label',mappingFields[k][key][0],form),sel=make('calcite-select',null,l);sel.scale='s';
+      const l=make('calcite-label',mappingFields[k][key][0],form),sel=make('calcite-select',null,l);sel.scale='s';parameterHelp(sel,mappingMeaning(key));
       const found=detection.fields[key]||'';
       for(const h of ['',...src.h]){const o=make('calcite-option',h||'Not used',sel);o.value=h;o.selected=h===found;}
       maps[k][key]=sel;
@@ -69,8 +82,9 @@ function fileUI(p,k,keys,label,options){
         const wasVerified=!!callInput;
         invalidateCalls();
         if(wasVerified){
-          const reminder='Call parameters changed. Select Validate columns before running call matching.';
+          const reminder='Call parameters changed. Select Validate parameters before running call matching.';
           mappingStatus.textContent=reminder;
+          validationStatus.textContent=reminder;
           announce(reminder);
         }
       };
@@ -78,21 +92,22 @@ function fileUI(p,k,keys,label,options){
     }
     // Register after buildCallOptions so dependent controls are updated before the hint.
     for(const event of isCalls?['calciteSelectChange','input','change']:['calciteSelectChange'])form.addEventListener(event,syncMissing);
-    const validate=(automatic=false)=>{
+    const validate=()=>{
       syncMissing();
       const warning=missingParameterWarning(current);
-      if(warning){mappingStatus.textContent=warning;announce(warning,true);return;}
+      if(warning){mappingStatus.textContent=warning;if(isCalls){validationStatus.textContent=warning;options.open=true;}announce(warning,true);return;}
       const selected=isCalls?{...getOptions(),hasDestination:!!maps[k].dest.value,inputTimeZone:displayTimeZone()}:undefined;
-      if(isCalls)callOptionParameters(selected);
+
       const adjustments={};
       if(isCalls){
         selected.dateOrder ||= inferInputDateOrder(src.rows,[maps[k].time.value,selected.columns.end_time_field].filter(Boolean));
         selected.timestampOptions={dateOrder:selected.dateOrder,onAdjustment:key=>{adjustments[key]=(adjustments[key]||0)+1;}};
       }
       let rows;
-      try{rows=normalize(k,selected);}catch(error){
+      try{if(isCalls)callOptionParameters(selected);rows=normalize(k,selected);}catch(error){
         if(isCalls&&callInput)invalidateCalls();
         mappingStatus.textContent=error.message;
+        if(isCalls){validationStatus.textContent=error.message;options.open=true;}
         announce(error.message,true);
         return;
       }
@@ -103,43 +118,68 @@ function fileUI(p,k,keys,label,options){
       if(adjustments['date-order'])details.push(`${adjustments['date-order']} numeric date(s) read as ${selected.dateOrder==='mdy'?'Month/Day/Year':'Day/Month/Year'}`);
       if(adjustments.repeated)details.push(`${adjustments.repeated} repeated clock time(s) used the first occurrence`);
       if(adjustments.skipped)details.push(`${adjustments.skipped} skipped clock time(s) moved forward by the clock change`);
-      const notice=`${rows.length.toLocaleString()} ${k==='sites'?'sector':'call'} rows validated${automatic?' automatically':''}.${details.length?` Review timestamp assumptions (${selected.inputTimeZone}): ${details.join('; ')}.`:''}`;
+      const notice=`${rows.length.toLocaleString()} ${k==='sites'?'sector':'call'} rows validated.${details.length?` Review timestamp assumptions (${selected.inputTimeZone}): ${details.join('; ')}.`:''}`;
       mappingStatus.textContent=notice;
+      if(isCalls)validationStatus.textContent=notice;
       announce(notice);
-      const summary=options.querySelector('summary');
-      const moveFocus=current.contains(document.activeElement);
-      options.open=false;
-      if(moveFocus)summary?.focus();
+      recordSessionAction(isCalls?'Call matching':'Towers',`Validation succeeded (${rows.length} rows)`);
+      if(isCalls)options.open=false;
     };
-    button(form,'Validate columns',()=>validate(),'solid');
-    if(isCalls&&!detection.requiresReview&&hasRequiredMapping(detection.fields,['time','sub'])){
-      const revision=caseRevision;
+    if(!isCalls)button(form,'Validate columns',validate,'solid');
+    else{
       await ready;
-      if(dead||mine!==generation||!current.isConnected||revision!==caseRevision||
-         !keys.every(key=>selected[key].value===(detection.fields[key]||'')))return;
-      try{validate(true);}catch(error){announce(error.message,true);}
+      if(dead||mine!==generation||!current.isConnected)return;
+      validateCalls=validate;validateButton.disabled=false;
+      validationStatus.textContent='Review the call parameters in step 2, then validate.';
     }
-  });
+  }, isCalls ? 'CSV containing the call records to match against the tower sectors.' : 'CSV containing tower-sector identifiers, coordinates, and any available coverage values.');
   if(isCalls){
-    picker.after(options);
-    resetCallForm=()=>{generation++;invalidateCalls();setTowerLayersVisible(true);form?.remove();form=undefined;options.open=false;delete maps.calls;};
+    picker.after(options,callValidation);
+    resetCallForm=()=>{generation++;invalidateCalls();resetCallValidation();setTowerLayersVisible(true);form?.remove();form=undefined;options.open=false;delete maps.calls;};
   }
 }
-const towerOptions=make('details');towerOptions.className='tower-options';make('summary','Confirm spreadsheet columns',towerOptions);const towerColumns=make('div',null,towerOptions);towerColumns.dataset.towerColumns='';
+const towerOptions=make('details');towerOptions.className='tower-options';make('summary','3. Validate parameters',towerOptions);const towerColumns=make('div',null,towerOptions);towerColumns.dataset.towerColumns='';
+make('h3','1. Choose tower spreadsheet',p1).className='tower-step-title';
 fileUI(p1,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet (.csv)',towerOptions);let resetCallForm;
 const callDetails=make('details');callDetails.className='tower-options call-options';callDetails.dataset.callOptions='';
-make('summary','Call matching parameters',callDetails);
-text(callDetails,'When required mappings are clear, validation runs automatically. Review the mappings and optional settings before selecting Run call matching. Validation uses Settings → Time zone for timestamps without an offset.');
+make('h3','1. Choose call spreadsheet',p2).className='tower-step-title';
+make('summary','2. Review call parameters',callDetails);
+text(callDetails,'Review the mapped columns and any optional settings. Use the same cell ID scheme as your tower spreadsheet. In Settings → Time zone, choose the zone for timestamps without a UTC offset before validating.').className='tower-step-help';
 make('div',null,callDetails).dataset.callColumns='';
-fileUI(p2,'calls',['id','site','sector','network','time','sub','dest'],'Choose call spreadsheet (.csv)',callDetails);
-text(p1,'Export Excel sheets as UTF-8 CSV.');p1.append(towerOptions);text(p2,'Use the same cell ID scheme in the tower and call CSVs.');
+const callValidation=make('section');callValidation.className='tower-step enterprise-job';
+make('h3','3. Validate parameters',callValidation).className='tower-step-title';
+fileUI(p2,'calls',['id','site','sector','network','time','sub','dest'],'Choose call spreadsheet (.csv)',callDetails,callValidation);
+text(p1,'Export Excel sheets as UTF-8 CSV.');p1.append(towerOptions);text(towerOptions,'Review the mapped columns and sector coverage settings, then select Validate parameters.').className='tower-step-help';towerOptions.querySelector('summary').after(towerOptions.lastElementChild);
 const taskNames=['sites','calls','lines','tracks','time'];const titleMap={sites:'Tower sites',sector:'Tower sectors',lines:'Sector lines',calls:'Call records',callSectors:'Call sectors',estimated:'Provider-estimated call locations',bands:'Timing advance bands',tracks:'Call sequence',time:'3D time results',notes:'Case annotations'};const styles={sites:{type:'simple-marker',color:'#5de2db',style:'diamond',size:9,outline:{color:'#163034',width:1.5}},sector:{type:'simple-fill',color:[48,205,204,0.13],outline:{color:[48,205,204,0.78],width:1.4}},callSectors:{type:'simple-fill',color:[255,177,75,0.13],outline:{color:[255,177,75,0.8],width:1}},estimated:{type:'simple-marker',style:'square',size:9,color:'#ed9bfb',outline:{color:'#3d1d49',width:1}},bands:{type:'simple-fill',color:[224,135,244,0.22],outline:{color:'#e59cf8',width:1.5}},lines:{type:'simple-line',color:'#53e0dd',width:1.5,style:'dash'},tracks:{type:'simple-line',color:'#f8b355',width:2},time:{type:'simple-marker',style:'triangle',color:'#75d8ff',size:10,outline:{color:'#243c45',width:1}},calls:{type:'simple-marker',color:'#ffc575',size:8,outline:{color:'#2b2019',width:1.5}}};
 const layers={};for(const k of ['sector','callSectors','bands','lines','tracks','sites','calls','estimated','time','notes']){const l=new GraphicsLayer({title:titleMap[k]});layers[k]=l;map.add(l);window.__esriLayers[l.title]=l}
 const field=(attrs,k)=>attrs?.[k]??attrs?.[k.toUpperCase()];const g=(set,f)=>geometry.fromJSON({...f.geometry,spatialReference:f.geometry.spatialReference||set.spatialReference});
 const sectorLabels=new GraphicsLayer({title:'Call sector labels',listMode:'hide',popupEnabled:false});
-map.add(sectorLabels);
-const sectorVisibility=reactive.watch(()=>layers.callSectors.visible,visible=>{sectorLabels.visible=visible;},{initial:true});
-mod.onTeardown(()=>{sectorVisibility.remove();map.remove(sectorLabels);sectorLabels.destroy();});
+const sequenceLabels=new GraphicsLayer({title:'Call sequence labels',listMode:'hide',popupEnabled:false});
+map.addMany([sectorLabels,sequenceLabels]);
+const labelToggle=document.getElementById('show-call-labels');
+let capturingReport=false;
+const syncLabelVisibility=()=>{
+  const show=labelToggle.checked;
+  sectorLabels.visible=capturingReport||(show&&layers.callSectors.visible);
+  sequenceLabels.visible=show&&layers.calls.visible;
+  sequenceLabels.opacity=layers.calls.opacity;
+  if(sceneLabelOverlay){
+    sceneLabelOverlay.hidden=!show;
+    if(show)drawSceneLabels();
+  }
+};
+const labelVisibility=reactive.watch(()=>[layers.callSectors.visible,layers.calls.visible,layers.calls.opacity],syncLabelVisibility);
+labelToggle.addEventListener('calciteCheckboxChange',syncLabelVisibility);
+mod.onTeardown(()=>{
+  labelToggle.removeEventListener('calciteCheckboxChange',syncLabelVisibility);
+  labelVisibility.remove();
+  map.removeMany([sectorLabels,sequenceLabels]);
+  sectorLabels.destroy();sequenceLabels.destroy();
+});
+const sceneBasemapSync=reactive.watch(()=>map.basemap,basemap=>{if(sceneMap&&basemap)sceneMap.basemap=basemap.clone();});
+mod.onTeardown(()=>sceneBasemapSync.remove());
+
+
 const labelAnchors=new WeakMap();
 let activeSectorLabels;
 function sectorAnchor(set,f){
@@ -176,11 +216,40 @@ function applyOptionalCallOutputs(results){
   if(results.out_timing_advance_bands)state.sets.bands=results.out_timing_advance_bands;
   paint();
 }
-const buttons=grid(p3);const sceneBtn=button(pTime,'Open 3D time view',openScene);const themeBtn=button(buttons,'Use light mode',async()=>{state.dark=!state.dark;document.documentElement.classList.toggle('calcite-mode-dark',state.dark);document.documentElement.classList.toggle('calcite-mode-light',!state.dark);themeBtn.textContent=state.dark?'Use light mode':'Use dark mode';const [Basemap]=await $arcgis.import(['@arcgis/core/Basemap.js']);const bm=Basemap.fromId(state.dark?'dark-gray-vector':'gray-vector');await bm.load();map.basemap=bm;if(sceneMap)sceneMap.basemap=bm.clone()});
-const noteLabel=make('calcite-label','Map annotation',p3);const note=make('calcite-input',null,noteLabel);note.placeholder='Enter a short case note';note.maxLength=140;button(p3,'Place note on map',()=>{const s=note.value.trim().slice(0,140);if(!s)throw Error('Enter a note before placing it.');off?.remove();announce('Click the map to place your note.');off=view.on('click',e=>{off?.remove();off=null;e.stopPropagation();const a={Note:s};layers.notes.add(new Graphic({geometry:e.mapPoint,attributes:a,symbol:{type:'text',text:s,color:'#ffd28c',haloColor:'#222',haloSize:2,font:{size:12,weight:'bold'}},popupTemplate:popup('Case annotation',a)}));note.value='';announce('Note placed for this session.')})});button(p3,'Undo last note',()=>{const l=layers.notes;if(l.graphics.length)l.remove(l.graphics.at(-1))});button(p3,'Print map & records',printReport);
-const clearSession=button(document.querySelector('.portal-session-actions'),'Clear session',()=>{off?.remove();off=null;resetCallForm();state.files={};state.sets={};state.dataRows=[];state.demo=false;layers.notes.removeAll();closeScene();window.__app['pages-portal-layers']?.clear();rebuild();announce('Session data cleared. File names may remain visible until another file is chosen.')});clearSession.id='clear-session';clearSession.scale='m';mod.onTeardown(()=>clearSession.remove());
-const scope=text(right,'No call records loaded.');const selector=make('calcite-select',null,right);selector.setAttribute('aria-label','Review view');const modes={sector:'Calls by sector',site:'Calls by tower',dest:'Calls by destination',hour:'Calls by hour',week:'Calls by weekday and hour'};for(const [v,t] of Object.entries(modes)){const o=make('calcite-option',t,selector);o.value=v;o.selected=v==='sector'}selector.addEventListener('calciteSelectChange',()=>{state.mode=selector.value;state.page=0;review()});let chartMode='sector';const setReviewMode=kind=>{const mode=kind==='records'?'records':chartMode;selector.hidden=kind==='records';selector.value=chartMode;if(state.mode!==mode){state.mode=mode;state.page=0}review()};selector.addEventListener('calciteSelectChange',()=>{if(Object.hasOwn(modes,selector.value))chartMode=selector.value});const reviewBox=grid(right);text(right,'A tower match does not pinpoint the device. Sectors show modeled coverage. Lines show call order, not travel routes.');
-const timeline=make('calcite-slider',null,foot);timeline.min=0;timeline.max=1;timeline.minValue=0;timeline.maxValue=1;timeline.disabled=true;timeline.labelHandles=true;timeline.minLabel='First visible call';timeline.maxLabel='Last visible call';const clock=text(foot,'Load call records to use the timeline.');timeline.addEventListener('calciteSliderChange',()=>{state.span=[timeline.minValue??0,timeline.maxValue??0];state.page=0;paint()});
+const viewSwitch=document.getElementById('map-view-switch');
+const viewHelp=document.getElementById('map-view-help');
+const mapBtn=make('button','2D',viewSwitch);
+mapBtn.onclick=()=>closeScene();
+const sceneBtn=make('button','3D by time',viewSwitch);
+sceneBtn.onclick=async()=>{
+  try{await window.__app['pages-analysis-rail'].show3D();}
+  catch(error){announce(error.message||String(error),true);}
+};
+for(const [control,target] of [[mapBtn,'analysis-map'],[sceneBtn,'analysis-scene']]){
+  control.type='button';
+  control.setAttribute('aria-controls',target);
+  control.setAttribute('aria-describedby',viewHelp.id);
+}
+mod.onTeardown(()=>{mapBtn.remove();sceneBtn.remove();});
+const buttons=grid(p3);const themeBtn=button(buttons,'Use light mode',async()=>{state.dark=!state.dark;document.documentElement.classList.toggle('calcite-mode-dark',state.dark);document.documentElement.classList.toggle('calcite-mode-light',!state.dark);themeBtn.textContent=state.dark?'Use light mode':'Use dark mode';const [Basemap]=await $arcgis.import(['@arcgis/core/Basemap.js']);const bm=Basemap.fromId(state.dark?'dark-gray-vector':'gray-vector');await bm.load();map.basemap=bm;if(sceneMap)sceneMap.basemap=bm.clone()});
+const reportFields=grid(p3);
+reportFields.className='report-fields';
+function reportInput(caption,id,tag='input',type='text'){
+  const label=make('label',caption,reportFields);label.htmlFor=id;
+  const input=make(tag,null,label);input.id=id;
+  if(tag==='input')input.type=type;
+  return input;
+}
+const reportTitle=reportInput('Report title','report-title');reportTitle.value='Cell Phone Analysis';reportTitle.maxLength=160;
+const reportDate=reportInput('Production date','report-production-date','input','date');
+const today=new Date();reportDate.value=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+const reportAuthor=reportInput('Author','report-author');reportAuthor.maxLength=160;
+const reportNotes=reportInput('Notes','report-notes','textarea');reportNotes.rows=5;
+reportNotes.placeholder='Enter notes to include in the report.';
+const noteLabel=make('calcite-label','Map annotation',p3);const note=make('calcite-input',null,noteLabel);note.placeholder='Enter a short case note';note.maxLength=140;parameterHelp(note,'A short note placed at the location you select on the 2D map, for this session only.');button(p3,'Place note on map',()=>{const s=note.value.trim().slice(0,140);if(!s)throw Error('Enter a note before placing it.');off?.remove();announce('Click the map to place your note.');off=view.on('click',e=>{off?.remove();off=null;e.stopPropagation();const a={Note:s};layers.notes.add(new Graphic({geometry:e.mapPoint,attributes:a,symbol:{type:'text',text:s,color:'#ffd28c',haloColor:'#222',haloSize:2,font:{size:12,weight:'bold'}},popupTemplate:popup('Case annotation',a)}));note.value='';recordSessionAction('Map','Annotation placed');announce('Note placed for this session.')})});button(p3,'Undo last note',()=>{const l=layers.notes;if(l.graphics.length)l.remove(l.graphics.at(-1))});button(p3,'Print map & records',printReport);
+const clearSession=button(document.querySelector('.portal-session-actions'),'Clear session',()=>{off?.remove();off=null;resetCallForm();state.files={};state.sets={};state.dataRows=[];state.demo=false;layers.notes.removeAll();closeScene();window.__app['pages-portal-layers']?.clear();rebuild();recordSessionAction('Workspace','Session data cleared');announce('Session data cleared. File names may remain visible until another file is chosen.')});clearSession.id='clear-session';clearSession.scale='m';mod.onTeardown(()=>clearSession.remove());
+const scope=text(right,'No call records loaded.');const selector=make('calcite-select',null,right);selector.setAttribute('aria-label','Review view');parameterHelp(selector,'How call records are grouped in the chart: by tower, sector, destination, or time.');const modes={sector:'Calls by sector',site:'Calls by tower',dest:'Calls by destination',hour:'Calls by hour',week:'Calls by weekday and hour'};for(const [v,t] of Object.entries(modes)){const o=make('calcite-option',t,selector);o.value=v;o.selected=v==='sector'}selector.addEventListener('calciteSelectChange',()=>{state.mode=selector.value;state.page=0;review()});let chartMode='sector';const setReviewMode=kind=>{const mode=kind==='records'?'records':chartMode;selector.hidden=kind==='records';selector.value=chartMode;if(state.mode!==mode){state.mode=mode;state.page=0}review()};selector.addEventListener('calciteSelectChange',()=>{if(Object.hasOwn(modes,selector.value))chartMode=selector.value});const reviewBox=grid(right);text(right,'A tower match does not pinpoint the device. Sectors show modeled coverage. Lines show call order, not travel routes.');
+const timeline=make('calcite-slider',null,foot);timeline.min=0;timeline.max=1;timeline.minValue=0;timeline.maxValue=1;timeline.disabled=true;timeline.labelHandles=true;timeline.minLabel='First visible call';timeline.maxLabel='Last visible call';parameterHelp(timeline,'The first and last call times included on the map, in the review, and in the print report.');const clock=text(foot,'Load call records to use the timeline.');timeline.addEventListener('calciteSliderChange',event=>{const previous=state.span;state.span=[timeline.minValue??0,timeline.maxValue??0];if(!event.detail?.playback&&state.span.some((value,index)=>value!==previous[index]))recordSessionAction('Timeline','Selected range changed');state.page=0;paint()});
 const mapElement=document.getElementById('analysis-map'), mapArea=mapElement.parentElement;
 const scenePanel=make('section',null,mapArea);scenePanel.id='analysis-scene';scenePanel.className='inline-time-scene';scenePanel.inert=true;scenePanel.setAttribute('aria-label','3D by time');
 const sceneHeader=make('div',null,scenePanel);sceneHeader.className='inline-scene-header';
@@ -190,22 +259,33 @@ const sceneBox=make('div',null,scenePanel);sceneBox.className='inline-scene-canv
 const playback=mountTimelinePlayback(foot,timeline,()=>state.times);
 mod.onTeardown(()=>playback.destroy());
 const sceneVisible=()=>mapArea.classList.contains('show-time-scene');
+function syncMapViewControls(){
+  const is3D=sceneVisible();
+  const ready=!!state.sets.time?.features?.length;
+  sceneBtn.disabled=!ready;
+  for(const [control,active] of [[mapBtn,!is3D],[sceneBtn,is3D]]){
+    control.setAttribute('aria-pressed',String(active));
+
+  }
+  viewHelp.textContent=!ready?'3D by time becomes available when 3D time points are ready.':is3D?'3D by time is active. The layer list below controls the 2D map.':'2D is active. Switch to 3D by time to view calls by elapsed time.';
+}
 function setSceneVisible(visible){
+  if(sceneVisible()!==visible)recordSessionAction('Map',visible?'Switched to 3D by time':'Switched to 2D');
   mapArea.classList.toggle('show-time-scene',visible);mapElement.inert=visible;scenePanel.inert=!visible;
-  document.querySelector('[data-workflow=time]')?.setAttribute('aria-pressed',String(visible));
+  syncMapViewControls();
   playback.pause();
 }
 function closeScene(restoreFocus=false){
   if(!sceneVisible())return;
   scene?.closePopup();setSceneVisible(false);
-  if(restoreFocus)document.querySelector('[data-workflow=time]')?.focus();
+  if(restoreFocus)(mapControls.hidden?document.querySelector('[data-workflow=map]'):mapBtn)?.focus();
 }
-function toggleScene(){if(sceneVisible()){closeScene();return;}if(!sceneBtn.disabled)return openScene();}
 scenePanel.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closeScene(true);}});
 function makeRows(){const calls=state.sets.calls?.features||[];const tower=new Map();if(state.files.sites){try{for(const r of normalize('sites'))if(r.site)tower.set(r.cell,r.site)}catch{}}const groups=new Map();for(const f of state.sets.sites?.features||[]){const a=f.attributes,key=String(a.UNIQUEID);if(!tower.has(key))tower.set(key,a.SITEX!=null&&a.SITEY!=null?`${Number(a.SITEY).toFixed(5)}, ${Number(a.SITEX).toFixed(5)}`:'Unknown tower')}const raw=state.dataRows.map(r=>({...r,match:false}));for(const r of raw){const key=JSON.stringify([r.cell,r.sub,r.ts]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r)}const matched=calls.map(f=>{const a=f.attributes, cell=String(a.UNIQUEID),sub=String(a.SUBSCRIBER??''),ts=Number(a.STARTTIME);const key=JSON.stringify([cell,sub,ts]),r=groups.get(key)?.shift();if(r)r.match=true;return {...r,cell,sub,ts,tower:tower.get(cell)||'Unknown tower',match:true,oid:a.OBJECTID}}).sort((a,b)=>a.ts-b.ts||a.oid-b.oid).map((r,i)=>({...r,order:i+1}));return [...matched,...raw.filter(r=>!r.match).map(r=>({...r,match:state.sets.calls?false:null,tower:tower.get(r.cell)||'Unknown tower'}))].sort((a,b)=>a.ts-b.ts||(a.order??Infinity)-(b.order??Infinity))}
-function rebuild(){state.rows=makeRows();state.page=0;state.times=[...new Set(state.rows.map(r=>r.ts))];const max=Math.max(1,state.times.length-1);timeline.max=max;timeline.minValue=0;timeline.maxValue=max;timeline.disabled=state.times.length<2;state.span=[0,max];paint()}
+let destinationStyle;
+function rebuild(){destinationStyle=buildDestinationStyle(state.dataRows??[],state.sets.calls?.features??[],state.sets.callSectors?.features??[]);state.rows=makeRows();state.page=0;state.times=[...new Set(state.rows.map(r=>r.ts))];const max=Math.max(1,state.times.length-1);timeline.max=max;timeline.minValue=0;timeline.maxValue=max;timeline.disabled=state.times.length<2;state.span=[0,max];paint()}
 function windowInfo(){const t=state.times||[];return [t[state.span[0]]??-Infinity,t[Math.min(t.length-1,state.span[1])]??Infinity]}
-function paint(){const [lo,hi]=windowInfo(), inside=(n)=>n>=lo&&n<=hi;const rows=state.rows.filter(r=>inside(r.ts));const matched=new Map(rows.filter(r=>r.match).map(r=>[r.oid,r]));for(const [k,l] of Object.entries(layers)){if(k==='notes')continue;l.removeAll();const s=state.sets[k];if(!s)continue;const gs=[];for(const f of s.features){if(!f.geometry)continue;const a=f.attributes||{};if((k==='calls'||k==='callSectors'||k==='time')&&!inside(Number(a.STARTTIME)))continue;if(k==='tracks'&&(!inside(a.d_start)||!inside(a.d_end)))continue;const geom=g(s,f);const r=k==='calls'?matched.get(a.OBJECTID):null;const attrs=r?{Sequence:r.order,Sector:r.cell,Tower:r.tower,Subscriber:r.sub,STARTTIME:r.ts}:{...a};if(k==='time'&&Number.isFinite(geom.z))attrs.ElapsedSeconds=geom.z;const popupAttrs=Object.fromEntries(Object.entries(attrs).map(([key,val])=>({STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key]&&val!=null&&val!==''?[{STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key],formatDisplayTime(Number(val))]:[key,val])));const graphic=new Graphic({geometry:geom,attributes:attrs,symbol:styles[k],popupTemplate:popup(r?'Call '+r.order:titleMap[k],popupAttrs)});Object.assign(graphic.attributes,Object.fromEntries(Object.entries(popupAttrs).filter(([key])=>key==='DisplayStartTime'||key==='DisplayEndTime')));gs.push(graphic);if(r)gs.push(new Graphic({geometry:geom,symbol:{type:'text',text:String(r.order),color:'#ffd69e',haloColor:'#242220',haloSize:1.25,xoffset:6,yoffset:8,horizontalAlignment:'left',font:{size:8,weight:'bold'}}}));}l.addMany(gs)}paintSectorLabels(lo,hi);clock.textContent=state.rows.length?`${formatDisplayTime(lo)} – ${formatDisplayTime(hi)} · ${rows.length} records in range`:'Load call records to use the timeline.';playback.sync();sceneBtn.disabled=!state.sets.time?.features?.length;if(sceneBtn.disabled)closeScene();review();if(scene&&sceneVisible())paintScene()}
+function paint(){const labels=new Map();const [lo,hi]=windowInfo(), inside=(n)=>n>=lo&&n<=hi;const rows=state.rows.filter(r=>inside(r.ts));const matched=new Map(rows.filter(r=>r.match).map(r=>[r.oid,r]));for(const [k,l] of Object.entries(layers)){if(k==='notes')continue;l.removeAll();const s=state.sets[k];if(!s)continue;const gs=[];for(const f of s.features){if(!f.geometry)continue;const a=f.attributes||{};if((k==='calls'||k==='callSectors'||k==='time')&&!inside(Number(a.STARTTIME)))continue;if(k==='tracks'&&(!inside(a.d_start)||!inside(a.d_end)))continue;const geom=g(s,f);const r=k==='calls'?matched.get(a.OBJECTID):null;const attrs=r?{Sequence:r.order,Sector:r.cell,Tower:r.tower,Subscriber:r.sub,STARTTIME:r.ts}:{...a};let symbol=styles[k];if(k==='calls'||k==='callSectors'){const destination=destinationStyle.resolve(a),color=destinationStyle.color(destination);if(!destinationOf(attrs))attrs.Destination=destination||'Not available';symbol=k==='calls'?{...symbol,color}:{...symbol,color:colorWithAlpha(color,0.19),outline:{...symbol.outline,color}};}if(k==='time'&&Number.isFinite(geom.z))attrs.ElapsedSeconds=geom.z;const popupAttrs=Object.fromEntries(Object.entries(attrs).map(([key,val])=>({STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key]&&val!=null&&val!==''?[{STARTTIME:'DisplayStartTime',d_start:'DisplayStartTime',d_end:'DisplayEndTime'}[key],formatDisplayTime(Number(val))]:[key,val])));const graphic=new Graphic({geometry:geom,attributes:attrs,symbol,popupTemplate:popup(r?'Call '+r.order:titleMap[k],popupAttrs)});Object.assign(graphic.attributes,Object.fromEntries(Object.entries(popupAttrs).filter(([key])=>key==='DisplayStartTime'||key==='DisplayEndTime')));gs.push(graphic);if(r){const key=JSON.stringify([geom.x,geom.y,geom.spatialReference?.wkid]);if(!labels.has(key))labels.set(key,{geometry:geom,numbers:[]});labels.get(key).numbers.push(r.order);}}l.addMany(gs)}sequenceLabels.removeAll();sequenceLabels.addMany([...labels.values()].map(({geometry,numbers})=>new Graphic({geometry,symbol:{type:'text',text:numbers.slice(0,5).join(", ")+(numbers.length>5?" +"+(numbers.length-5):""),color:'#ffd69e',haloColor:'#242220',haloSize:1.25,xoffset:6,yoffset:8,horizontalAlignment:'left',font:{size:8,weight:'bold'}}})));paintSectorLabels(lo,hi);clock.textContent=state.rows.length?`${formatDisplayTime(lo)} – ${formatDisplayTime(hi)} · ${rows.length} records in range`:'Load call records to use the timeline.';playback.sync();if(!state.sets.time?.features?.length)closeScene();syncMapViewControls();review();if(scene&&sceneVisible())paintScene()}
 function table(parent,heads,rows){const tbl=make('table',null,parent);tbl.style.cssText='width:100%;font-size:12px;border-collapse:collapse;text-align:left';const head=make('thead',null,tbl),hr=make('tr',null,head);for(const h of heads){const c=make('th',h,hr);c.scope='col';c.style.padding='4px'}const body=make('tbody',null,tbl);for(const r of rows){const tr=make('tr',null,body);for(const v of r){const td=make('td',String(v),tr);td.style.cssText='padding:4px;border-top:1px solid var(--calcite-color-border-3);overflow-wrap:anywhere'}}return tbl}
 const recordRow=r=>[r.order??'—',formatDisplayTime(r.ts),r.cell,r.sub,r.dest||'—',r.match?'Matched':r.match==null?'Not processed':'No match'];
 let clearChart;
@@ -226,7 +306,7 @@ let fittedTimeResult;
 let sceneOpening, sceneProjection, sceneSR, sceneLabelOverlay, sceneLabelWatch;
 let sceneLabelItems=[];
 function drawSceneLabels(){
-  if(!sceneLabelOverlay||!scene?.ready||!sceneVisible())return;
+  if(!sceneLabelOverlay||sceneLabelOverlay.hidden||!scene?.ready||!sceneVisible())return;
   const {width,height}=scene, occupied=[];
   for(const {point,node} of sceneLabelItems){
     const screen=scene.toScreen(point);
@@ -270,6 +350,7 @@ async function openScene(update=()=>{}){
         sceneMap=new Map({basemap:map.basemap.clone()});
         scene=new SceneView({container:sceneBox,map:sceneMap,viewingMode:'global',environment:{atmosphereEnabled:false,starsEnabled:false}});
         sceneLabelOverlay=make('div');sceneLabelOverlay.className='scene-call-label-overlay';
+        syncLabelVisibility();
         scene.ui.add(sceneLabelOverlay,'manual');
         sceneLabelWatch=reactive.watch(()=>[scene?.camera,scene?.width,scene?.height],drawSceneLabels);
         for(const title of ['Time columns','3D call sequence','3D call records','Call sectors']){
@@ -287,7 +368,7 @@ async function openScene(update=()=>{}){
       drawSceneLabels();
       return pts.length;
     }catch(error){
-      report('Could not display the 3D results. Back in 2D. Select Open 3D time view to retry.');
+      report('Could not display the 3D results. Back in 2D. In Map, select 3D by time to retry.');
       clearSceneLabels();scene?.destroy();scene=sceneMap=null;sceneLayers=[];fittedTimeResult=null;closeScene();
       throw error;
     }finally{clearTimeout(timer);loading.remove();}
@@ -305,9 +386,9 @@ function scenePoint(set,f){
   return projected;
 }
 const sceneSectorFootprints=new WeakMap();
-const sceneSectorSymbol={type:'polygon-3d',symbolLayers:[{
-  type:'fill',material:{color:[255,177,75,0.22]},outline:{color:[255,185,100,0.9],size:1}
-}]};
+const sceneSectorSymbol=color=>({type:'polygon-3d',symbolLayers:[{
+  type:'fill',material:{color:colorWithAlpha(color,0.22)},outline:{color,size:1}
+}]});
 function sceneSectorGraphic(feature,height){
   if(!sceneSectorFootprints.has(feature)){
     const polygon=g(state.sets.callSectors,feature);
@@ -319,22 +400,77 @@ function sceneSectorGraphic(feature,height){
   const attributes={...feature.attributes,DisplayStartTime:formatDisplayTime(Number(feature.attributes?.STARTTIME))};
   return new Graphic({
     geometry:{type:'polygon',spatialReference:sceneSR,hasZ:true,rings:footprint.rings.map(ring=>ring.map(([x,y])=>[x,y,height]))},
-    symbol:sceneSectorSymbol,attributes,popupTemplate:popup('Call sector',attributes)
+    symbol:sceneSectorSymbol(destinationStyle.color(destinationStyle.resolve(feature.attributes))),attributes,popupTemplate:popup('Call sector',attributes)
   });
 }
-function paintScene(){const s=state.sets.time;if(sceneLayers.length!==4)return;sceneLayers.forEach(l=>l.removeAll());sceneLabelOverlay?.replaceChildren();sceneLabelItems=[];if(!s)return;const [lo,hi]=windowInfo(), parsed=[];for(const f of s.features){const a=f.attributes,ts=Number(a.STARTTIME);if(ts<lo||ts>hi)continue;const p=scenePoint(s,f);if(!Number.isFinite(p.z)||!Number.isFinite(ts))continue;const r=state.rows.find(r=>r.match&&r.oid===a.OBJECTID&&r.ts===ts);const at={Sector:a.UNIQUEID,Time:formatDisplayTime(ts),Seconds:p.z,Sequence:r?.order??'—'};const coords=[p.x,p.y,p.z];parsed.push({a,ts,p,coords});const label=activeSectorLabels?.forPoint(a);const anchor=label?label.anchor.clone():null;if(anchor){const sector=sceneSectorGraphic(label.feature,p.z);if(sector)sceneLayers[3].add(sector);anchor.z=p.z+2;const point=scenePoint({spatialReference:anchor.spatialReference},{geometry:anchor.toJSON()});sceneLabelItems.push({point,node:make("div",label.text,sceneLabelOverlay)});}sceneLayers[0].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:p.spatialReference,paths:[[[p.x,p.y,0],coords]]},symbol:{type:'line-3d',symbolLayers:[{type:'line',size:2,material:{color:'#5bdad0'}}]}}));sceneLayers[2].add(new Graphic({geometry:p,attributes:at,popupTemplate:popup('Call in time',at),symbol:{type:'simple-marker',style:'circle',size:11,color:'#ffc575',outline:{color:'#29221b',width:1}}}))}if(state.sets.tracks){const index=new Map(parsed.map(r=>[r.a.OBJECTID,r]));for(const f of state.sets.tracks.features){const a=f.attributes,r=index.get(a.oid_start),t=index.get(a.oid_end);if(!r||!t||r.ts!==a.d_start||t.ts!==a.d_end||String(r.a.SUBSCRIBER)!==String(a.group_id)||String(t.a.SUBSCRIBER)!==String(a.group_id))continue;sceneLayers[1].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:r.p.spatialReference,paths:[[r.coords,t.coords]]},symbol:{type:'simple-line',color:'#f8b355',width:2}}))}}drawSceneLabels();zInfo.textContent=`${parsed.length} visible calls · Height shows elapsed time, not elevation (default: 1 unit per second).`}
+function paintScene(){const s=state.sets.time;if(sceneLayers.length!==4)return;sceneLayers.forEach(l=>l.removeAll());sceneLabelOverlay?.replaceChildren();sceneLabelItems=[];if(!s)return;const [lo,hi]=windowInfo(), parsed=[];for(const f of s.features){const a=f.attributes,ts=Number(a.STARTTIME);if(ts<lo||ts>hi)continue;const p=scenePoint(s,f);if(!Number.isFinite(p.z)||!Number.isFinite(ts))continue;const r=state.rows.find(r=>r.match&&r.oid===a.OBJECTID&&r.ts===ts);const destination=destinationStyle.resolve(a);const at={Sector:a.UNIQUEID,Time:formatDisplayTime(ts),Seconds:p.z,Sequence:r?.order??'—',Destination:destination||'Not available'};const coords=[p.x,p.y,p.z];parsed.push({a,ts,p,coords});const label=activeSectorLabels?.forPoint(a);const anchor=label?label.anchor.clone():null;if(anchor){const sector=sceneSectorGraphic(label.feature,p.z);if(sector)sceneLayers[3].add(sector);anchor.z=p.z+2;const point=scenePoint({spatialReference:anchor.spatialReference},{geometry:anchor.toJSON()});sceneLabelItems.push({point,node:make("div",label.text,sceneLabelOverlay)});}sceneLayers[0].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:p.spatialReference,paths:[[[p.x,p.y,0],coords]]},symbol:{type:'line-3d',symbolLayers:[{type:'line',size:2,material:{color:'#5bdad0'}}]}}));sceneLayers[2].add(new Graphic({geometry:p,attributes:at,popupTemplate:popup('Call in time',at),symbol:{type:'simple-marker',style:'circle',size:11,color:destinationStyle.color(destination),outline:{color:'#29221b',width:1}}}))}if(state.sets.tracks){const index=new Map(parsed.map(r=>[r.a.OBJECTID,r]));for(const f of state.sets.tracks.features){const a=f.attributes,r=index.get(a.oid_start),t=index.get(a.oid_end);if(!r||!t||r.ts!==a.d_start||t.ts!==a.d_end||String(r.a.SUBSCRIBER)!==String(a.group_id)||String(t.a.SUBSCRIBER)!==String(a.group_id))continue;sceneLayers[1].add(new Graphic({geometry:{type:'polyline',hasZ:true,spatialReference:r.p.spatialReference,paths:[[r.coords,t.coords]]},symbol:{type:'simple-line',color:'#f8b355',width:2}}))}}drawSceneLabels();zInfo.textContent=`${parsed.length} visible calls · Height shows elapsed time, not elevation (default: 1 unit per second).`}
+async function captureReportMap(){
+  const {sector,callSectors,lines}=layers;
+  const original=[sector,callSectors,lines].map(layer=>[layer,layer.visible]);
+  const background=view.background;
+  const fallback=new GraphicsLayer({title:'Report sector lines',listMode:'hide',popupEnabled:false});
+  capturingReport=true;
+  try {
+    sector.visible=false;callSectors.visible=false;lines.visible=true;
+    // Use generated sector lines when present; otherwise draw the sector boundary as linework.
+    const sourceLines=lines.graphics.filter(graphic=>graphic.visible&&graphic.geometry?.type==='polyline');
+    const cell=graphic=>String(graphic.attributes?.UNIQUEID??graphic.attributes?.uniqueid??'');
+    const covered=new Set(sourceLines.map(cell).toArray());
+    for(const layer of [callSectors,sector]){
+      for(const graphic of layer.graphics){
+        const polygon=graphic.geometry;
+        if(!graphic.visible||polygon?.type!=='polygon')continue;
+        const id=cell(graphic);
+        if(id?covered.has(id):sourceLines.length>0)continue;
+        if(id)covered.add(id);
+        fallback.add(new Graphic({geometry:{type:'polyline',paths:polygon.rings,spatialReference:polygon.spatialReference},symbol:layer===callSectors?{...styles.lines,color:'#ffb14b',style:'solid'}:styles.lines}));
+      }
+    }
+    map.add(fallback,map.layers.indexOf(sectorLabels));
+    syncLabelVisibility();
+    view.background={color:'#17303e'};
+    await view.whenLayerView(fallback);
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    await reactive.whenOnce(()=>!view.updating,{signal:AbortSignal.timeout(15000)});
+    const mapElement=document.getElementById('analysis-map');
+    const sources=new Set();
+    const collect=root=>{
+      if(!root)return;
+      for(const node of root.querySelectorAll('.esri-attribution__sources')){
+        const value=node.textContent.trim();if(value)sources.add(value);
+      }
+      for(const node of root.querySelectorAll('*'))if(node.shadowRoot)collect(node.shadowRoot);
+    };
+    collect(mapElement);collect(mapElement?.shadowRoot);
+    const attribution=[...sources].join(' · ');
+    const image=await view.takeScreenshot({format:'png',width:1400});
+    return {imageUrl:image.dataUrl,attribution};
+  }finally{
+    map.remove(fallback);fallback.destroy();
+    for(const [layer,visible] of original)layer.visible=visible;
+    view.background=background;
+    capturingReport=false;
+    syncLabelVisibility();
+  }
+}
+let printingReport=false;
 async function printReport(){
+  if(printingReport)return;
   if(!state.rows.length&&!layers.sites.graphics.length)throw Error('Load data before printing.');
-  const [lo,hi]=windowInfo();
-  const records=state.rows.filter(r=>r.ts>=lo&&r.ts<=hi);
-  const zone=displayTimeZone(), fictional=state.demo;
-  const range=records.length?formatDisplayTime(lo)+' – '+formatDisplayTime(hi):'';
-  const rows=records.map(recordRow);
-  const attribution=[...document.querySelectorAll('.esri-attribution__sources')].map(x=>x.textContent.trim()).filter(Boolean).join(' · ');
-  const image=await view.takeScreenshot({format:'png',width:1400});
-  await printCaseReport({imageUrl:image.dataUrl,attribution,fictional,zone,range,rows});
- }
-function demo(){resetCallForm();const t0=Date.UTC(2026,0,15,12),sr={wkid:4326};const towers=[['LAB-A',-117.80,34.20],['LAB-B',-117.70,34.25]];const sites=[],sector=[],lines=[];const pt=(x,y)=>({x,y});for(const [name,x,y] of towers)for(const [suffix,angle] of [['N',30],['S',180]]){const a={OBJECTID:sites.length+1,UNIQUEID:`${name}-${suffix}`,SITEX:x,SITEY:y,AZIMUTH:angle};const edge=h=>[x+0.036*Math.sin(h*Math.PI/180),y+0.03*Math.cos(h*Math.PI/180)];sites.push({attributes:a,geometry:pt(x,y)});const rim=Array.from({length:13},(_,i)=>edge(angle-38+i*76/12));sector.push({attributes:a,geometry:{rings:[[[x,y],...rim,[x,y]]]}});for(const e of [rim[0],rim.at(-1)])lines.push({attributes:a,geometry:{paths:[[[x,y],e]]}})}const raw=[['LAB-A-N',0,'555-0111'],['LAB-B-S',60,'555-0122'],['LAB-UNKNOWN',105,'555-0111'],['LAB-A-S',180,'555-0111'],['LAB-B-N',300,'555-0133']];state.files={};state.demo=true;state.dataRows=raw.map(([cell,sec,dest])=>({cell,ts:t0+sec*1000,extra:{DurationSeconds:30+sec/10},sub:'555-0101',dest}));const calls=[],callSectors=[],time=[],tracks=[];for(const r of state.dataRows){const j=sites.findIndex(x=>x.attributes.UNIQUEID===r.cell);if(j<0)continue;const a={...sites[j].attributes,OBJECTID:calls.length+1,SUBSCRIBER:r.sub,STARTTIME:r.ts};const g=sites[j].geometry;calls.push({attributes:a,geometry:g});callSectors.push({attributes:a,geometry:sector[j].geometry});time.push({attributes:a,geometry:{...g,z:(r.ts-t0)/1000}});if(calls.length>1){const prev=calls.at(-2);tracks.push({attributes:{d_start:prev.attributes.STARTTIME,d_end:r.ts,oid_start:prev.attributes.OBJECTID,oid_end:a.OBJECTID,group_id:r.sub},geometry:{paths:[[[prev.geometry.x,prev.geometry.y],[g.x,g.y]]]}})}}const f=features=>({spatialReference:sr,features});state.sets={sites:f(sites),sector:f(sector),calls:f(calls),callSectors:f(callSectors),lines:f(lines),time:{...f(time),hasZ:true},tracks:f(tracks)};layers.notes.removeAll();rebuild();zoom();announce('Fictional example: 5 calls, 4 matched. Open 2D or 3D to review. The geometry is illustrative, not generated by a live service.')}
+  printingReport=true;
+  try {
+    const [lo,hi]=windowInfo();
+    const records=state.rows.filter(r=>r.ts>=lo&&r.ts<=hi);
+    const metadata={title:reportTitle.value.trim(),productionDate:reportDate.value,author:reportAuthor.value.trim(),notes:reportNotes.value};
+    const zone=displayTimeZone(), fictional=state.demo;
+    const range=records.length?formatDisplayTime(lo)+' – '+formatDisplayTime(hi):'';
+    const rows=records.map(recordRow);
+    const image=await captureReportMap();
+    recordSessionAction('Report',`Report prepared for printing (${rows.length} records)`);
+    await printCaseReport({...image,...metadata,fictional,zone,range,rows});
+  }finally{printingReport=false;}
+}
+function demo(){resetCallForm();const t0=Date.UTC(2026,0,15,12),sr={wkid:4326};const towers=[['LAB-A',-117.80,34.20],['LAB-B',-117.70,34.25]];const sites=[],sector=[],lines=[];const pt=(x,y)=>({x,y});for(const [name,x,y] of towers)for(const [suffix,angle] of [['N',30],['S',180]]){const a={OBJECTID:sites.length+1,UNIQUEID:`${name}-${suffix}`,SITEX:x,SITEY:y,AZIMUTH:angle};const edge=h=>[x+0.036*Math.sin(h*Math.PI/180),y+0.03*Math.cos(h*Math.PI/180)];sites.push({attributes:a,geometry:pt(x,y)});const rim=Array.from({length:13},(_,i)=>edge(angle-38+i*76/12));sector.push({attributes:a,geometry:{rings:[[[x,y],...rim,[x,y]]]}});for(const e of [rim[0],rim.at(-1)])lines.push({attributes:a,geometry:{paths:[[[x,y],e]]}})}const raw=[['LAB-A-N',0,'555-0111'],['LAB-B-S',60,'555-0122'],['LAB-UNKNOWN',105,'555-0111'],['LAB-A-S',180,'555-0111'],['LAB-B-N',300,'555-0133']];state.files={};state.demo=true;recordSessionAction('Workspace','Fictional example loaded');state.dataRows=raw.map(([cell,sec,dest])=>({cell,ts:t0+sec*1000,extra:{DurationSeconds:30+sec/10},sub:'555-0101',dest}));const calls=[],callSectors=[],time=[],tracks=[];for(const r of state.dataRows){const j=sites.findIndex(x=>x.attributes.UNIQUEID===r.cell);if(j<0)continue;const a={...sites[j].attributes,OBJECTID:calls.length+1,SUBSCRIBER:r.sub,STARTTIME:r.ts};const g=sites[j].geometry;calls.push({attributes:a,geometry:g});callSectors.push({attributes:a,geometry:sector[j].geometry});time.push({attributes:a,geometry:{...g,z:(r.ts-t0)/1000}});if(calls.length>1){const prev=calls.at(-2);tracks.push({attributes:{d_start:prev.attributes.STARTTIME,d_end:r.ts,oid_start:prev.attributes.OBJECTID,oid_end:a.OBJECTID,group_id:r.sub},geometry:{paths:[[[prev.geometry.x,prev.geometry.y],[g.x,g.y]]]}})}}const f=features=>({spatialReference:sr,features});state.sets={sites:f(sites),sector:f(sector),calls:f(calls),callSectors:f(callSectors),lines:f(lines),time:{...f(time),hasZ:true},tracks:f(tracks)};layers.notes.removeAll();rebuild();zoom();announce('Fictional example: 5 calls, 4 matched. Open Map to switch between 2D and 3D. The geometry is illustrative, not generated by a live service.')}
 const timeChanged=()=>{window.__app['cdr-local-workspace']?.close();if(scene&&sceneVisible())scene.closePopup();paint();};window.addEventListener(displayTimeChange,timeChanged);
-mod.onTeardown(()=>{window.removeEventListener(displayTimeChange,timeChanged);dead=true;clearChart?.();off?.remove();if(scene)scene.destroy();closeScene();scenePanel.remove();for(const l of Object.values(layers)){map.remove(l);delete window.__esriLayers[l.title]}left.remove();right.remove();foot.remove()});mod.setController({demo,timelineTimes:()=>state.times??emptyTimeline,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,closeScene,toggleScene,announce,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,sceneGraphics:Object.fromEntries(sceneLayers.map(l=>[l.title,l.graphics.length])),graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});rebuild();
+mod.onTeardown(()=>{window.removeEventListener(displayTimeChange,timeChanged);dead=true;clearChart?.();off?.remove();if(scene)scene.destroy();closeScene();scenePanel.remove();for(const l of Object.values(layers)){map.remove(l);delete window.__esriLayers[l.title]}left.remove();right.remove();foot.remove()});mod.setController({demo,timelineTimes:()=>state.times??emptyTimeline,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,closeScene,sceneVisible,announce,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,sceneGraphics:Object.fromEntries(sceneLayers.map(l=>[l.title,l.graphics.length])),graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});syncLabelVisibility();rebuild();
 }

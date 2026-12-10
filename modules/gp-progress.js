@@ -1,3 +1,5 @@
+import { recordSessionAction } from './session-log.js';
+
 export async function showJobOutput(workspace,kind,results,update,fitKinds=[kind],{openTimeScene=true}={}){
   update('Adding results to the map…');
   workspace.applyJobResult(kind,results);
@@ -19,8 +21,9 @@ export function beginGpProgress(){
   const badge=document.querySelector('#gp-progress');
   const text=badge.querySelector('span');
   const token={};active=token;
+  const seen=new Set();
   return {
-    update(tool,message){if(active!==token)return;badge.dataset.running='true';text.textContent=`${tool}: ${message}`;},
-    finish(tool,message){if(active!==token)return;delete badge.dataset.running;text.textContent=`${tool}: ${message}`;active=null;}
+    update(tool,message){if(active!==token)return;if(!seen.has(tool)){seen.add(tool);recordSessionAction('ArcGIS jobs',`${tool}: started`);}badge.dataset.running='true';text.textContent=`${tool}: ${message}`;},
+    finish(tool,message){if(active!==token)return;recordSessionAction('ArcGIS jobs',`${tool}: operation ended`);delete badge.dataset.running;text.textContent=`${tool}: ${message}`;active=null;}
   };
 }

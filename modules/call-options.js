@@ -1,3 +1,4 @@
+import { parameterHelp, mappingMeaning } from './parameter-help.js';
 import { markMissing } from './missing-parameters.js';
 import { inputDateTimeHint, parseInputDateTime } from './display-time.js';
 
@@ -90,7 +91,7 @@ export function buildCallOptions(parent, headers, defaults={}) {
   const input=(group,label,type,value='')=>{
     const control=add('input','',add('label',label,group));control.type=type;control.value=value;return control;
   };
-  const column=(group,label,key)=>select(group,label,[['','Not used'],...headers.map(h=>[h,h])],defaults[key]||'');
+  const column=(group,label,key)=>parameterHelp(select(group,label,[['','Not used'],...headers.map(h=>[h,h])],defaults[key]||''), mappingMeaning(key));
   const idGroup=group('Additional cell-sector IDs','These IDs do not replace the primary cell ID used to match towers.');
   const ids=Object.fromEntries(additionalIdTypes.map(([key,label])=>[key,column(idGroup,label,`extra_${key}`)]));
   const time=group('Call timing','Without a UTC offset, the app uses its time zone. It picks the earlier occurrence of repeated times and shifts skipped times forward by the size of the clock change.');
@@ -106,6 +107,13 @@ export function buildCallOptions(parent, headers, defaults={}) {
   const band=select(timing,'Timing advance band width type',[['','Service default (4G LTE)'],...bandTypes.map(v=>[v,v])]);
   const width=input(timing,'Custom band total width','number');width.min='0';width.step='any';
   const widthUnit=select(timing,'Custom band width unit',distanceUnits.map(([label,value])=>[value,label]),'esriMeters');
+  parameterHelp(dateOrder,'The order of the month and day in numeric CSV dates, such as 04/05/2025. Choose explicitly if the dates could be read either way.');
+  parameterHelp(utc,'Tells the call-matching service whether to convert UTC timestamps to the ArcGIS server’s local time. This is separate from the app’s display time zone.');
+  parameterHelp(wkid,'The ArcGIS coordinate system ID for the provider’s X and Y values. Use the ID for the source CSV coordinates, not the map.');
+  parameterHelp(unit,'How the service interprets the timing advance values: as distances in a named unit or as radio timing values for 3G, 4G LTE, or 5G.');
+  parameterHelp(band,'The standard or custom rule used to set the thickness of the modeled timing advance band.');
+  parameterHelp(width,'The total thickness of the custom timing advance band from its inner edge to its outer edge.');
+  parameterHelp(widthUnit,'The distance unit for the custom band thickness, which can differ from the input timing advance unit.');
   const sync=()=>{
     const x=columns.location_x_field,y=columns.location_y_field;
     markMissing(x,!!y.value);

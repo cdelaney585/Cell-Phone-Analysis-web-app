@@ -25,7 +25,7 @@
   background: var(--app-navy);
 }
 
-.calcite-mode-dark :is(#panel-left, #panel-right, #panel-footer) {
+.calcite-mode-dark :is(#panel-left, #panel-right) {
   background: var(--calcite-color-foreground-1);
 }
 

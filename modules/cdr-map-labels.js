@@ -1,3 +1,9 @@
-export async function install(id, config) {
-const m=window.__prowork.module(id);const l=window.__esriLayers['Call records'];const tip=document.createElement('div');tip.style.cssText='font-size:12px;line-height:1.4';tip.textContent='Teal: towers and sectors. Amber: matched calls and call order. Calls at the same map position can share a label.';document.querySelector('#panel-footer .panel-body')?.append(tip);const update=()=>{const groups=new Map();for(const g of l.graphics){if(g.symbol?.type!=='text')continue;const p=g.geometry;const k=[p.x,p.y,p.spatialReference?.wkid].join('|');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(g)}for(const a of groups.values()){if(a.length<2)continue;const token=a.map(g=>g.symbol.text);const symbol=a[0].symbol.clone();symbol.text=token.length<=5?token.join(', '):`${token.slice(0,4).join(', ')} +${token.length-4}`;a[0].symbol=symbol;for(const g of a.slice(1))g.visible=false}};let countdown;const queue=()=>{clearTimeout(countdown);countdown=setTimeout(update,25)};const h=l.graphics.on('change',queue);queue();m.onTeardown(()=>{h.remove();clearTimeout(countdown);tip.remove()});m.setController({});
+export async function install(id) {
+  const module = window.__prowork.module(id);
+  const tip = document.createElement('div');
+  tip.style.cssText = 'font-size:12px;line-height:1.4';
+  tip.textContent = 'Teal: towers and sectors. Amber: matched calls and call order. Calls at the same map position can share a label.';
+  document.querySelector('#panel-footer .panel-body')?.append(tip);
+  module.onTeardown(() => tip.remove());
+  module.setController({});
 }

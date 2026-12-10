@@ -22,7 +22,7 @@ body > header{justify-content:flex-start;flex-wrap:wrap}
 #session-status{padding:6px 18px;border-bottom:1px solid var(--calcite-color-border-2);overflow-wrap:anywhere}
 #session-status[data-error]{color:var(--calcite-color-status-danger)}
 #startup-status{padding:0 18px}
-#workspace{display:grid;flex:1;min-height:0;grid-template-columns:80px minmax(270px,344px) minmax(0,1fr) minmax(250px,350px) 72px;grid-template-rows:minmax(0,1fr) auto;grid-template-areas:'workflow left map right rail' 'workflow left footer right rail'}
+#workspace{display:grid;flex:1;min-height:0;grid-template-columns:80px minmax(270px,344px) minmax(0,1fr) minmax(250px,350px) 72px;grid-template-rows:minmax(0,1fr);grid-template-areas:'workflow left map right rail'}
 #workspace.review-closed{grid-template-columns:80px minmax(270px,344px) minmax(0,1fr) 0 72px}
 #panel-left{grid-area:left;border-right:1px solid var(--calcite-color-border-2);overflow:auto}
 #panel-right{grid-area:right;min-width:0;min-height:0;border-left:1px solid var(--calcite-color-border-2);overflow:auto}
@@ -36,7 +36,28 @@ main{grid-area:map;min-width:0;min-height:0;position:relative}
 .inline-scene-header [role=status]{color:var(--calcite-color-text-2);font-size:12px}
 .inline-scene-canvas{min-width:0;min-height:0}
 arcgis-map{width:100%;height:100%;display:block}
-#panel-footer{grid-area:footer;min-width:0;min-height:0;border-top:1px solid var(--calcite-color-border-2);max-height:35vh;overflow:auto}
+#panel-footer{grid-area:map;align-self:end;min-width:0;min-height:0;max-height:min(35dvh,60%);overflow:auto;position:relative;z-index:1;box-sizing:border-box;margin:0 8px 30px;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);background:color-mix(in srgb,var(--calcite-color-foreground-1) 84%,transparent);backdrop-filter:blur(3px)}
+/* Keep the timeline below the 3D canvas so it cannot cover scene navigation. */
+#workspace:has(.show-time-scene){
+  grid-template-rows:minmax(0,1fr) auto;
+  grid-template-areas:'workflow left map right rail' 'workflow left timeline right rail';
+}
+#workspace:has(.show-time-scene) #panel-footer{
+  grid-area:timeline;align-self:stretch;max-height:35dvh;margin:0;border-radius:0;
+  background:var(--calcite-color-foreground-1);backdrop-filter:none;
+}
+@media(max-width:1020px){
+  #workspace:has(.show-time-scene){
+    grid-template-rows:minmax(360px,1fr) auto auto;
+    grid-template-areas:'workflow left map rail' 'workflow left timeline rail' 'workflow left right rail';
+  }
+}
+@media(max-width:650px){
+  #workspace:has(.show-time-scene){
+    grid-template-rows:max-content minmax(340px,52vh) max-content max-content max-content;
+    grid-template-areas:'workflow left' 'workflow map' 'workflow timeline' 'workflow rail' 'workflow right';
+  }
+}
 .panel-body{padding:var(--app-space)}
 #analysis-rail{grid-area:rail;display:flex;flex-direction:column;gap:4px;padding:6px 4px;border-left:1px solid var(--calcite-color-border-2);background:var(--calcite-color-foreground-1);z-index:1}
 :is(#analysis-rail,#workflow-rail) button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:52px;padding:4px;border:1px solid transparent;border-radius:var(--app-radius);background:transparent;color:var(--calcite-color-text-1);font:600 11px system-ui,sans-serif;cursor:pointer}
@@ -45,10 +66,25 @@ arcgis-map{width:100%;height:100%;display:block}
 :is(#analysis-rail,#workflow-rail) button:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:-3px}
 #workflow-rail{grid-area:workflow;display:flex;flex-direction:column;gap:4px;padding:6px 4px;border-right:1px solid var(--calcite-color-border-2);background:var(--calcite-color-foreground-1);overflow:auto;z-index:1}
 #workflow-rail button{flex:none}
-.workflow-availability{margin:0;color:var(--calcite-color-text-2)}
+.map-view-controls{margin:0 0 var(--app-space);padding:var(--app-space-tight);min-width:0;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius)}
+.map-view-controls legend,.map-layer-heading{font-size:14px;font-weight:600}
+#map-view-switch{display:flex;flex-wrap:wrap;gap:6px}
+#map-view-switch button{min-height:32px;padding:4px 12px;border:1px solid var(--calcite-color-border-1);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);font:600 13px system-ui,sans-serif;cursor:pointer}
+#map-view-switch button[aria-pressed=true]{border-color:var(--calcite-color-brand);background:var(--calcite-color-foreground-2);box-shadow:inset 0 -2px var(--calcite-color-brand)}
+#map-view-switch button:hover:not(:disabled){background:var(--calcite-color-foreground-2)}
+#map-view-switch button:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
+#map-view-switch button:disabled{opacity:.5;cursor:not-allowed}
+#workflow-layers #map-view-help{margin:var(--app-space-tight) 0 0}
+.map-layer-heading{margin:var(--app-space) 0 var(--app-space-tight)}
 #workflow-layers p{margin:0 0 var(--app-space-tight);color:var(--calcite-color-text-2);font-size:13px;line-height:1.45}
 #analysis-layer-list{display:block;width:100%}
+.report-fields label{display:grid;gap:4px;font-weight:600;font-size:13px}
+.report-fields :is(input,textarea){box-sizing:border-box;width:100%;min-width:0;padding:7px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);border-radius:var(--app-radius);font:inherit;font-weight:400;color-scheme:light}
+.calcite-mode-dark .report-fields input{color-scheme:dark}
+.report-fields textarea{resize:vertical}
+#map-layer-details{margin-block:8px;border:1px solid var(--calcite-color-border-3);border-radius:var(--app-radius)}
 .layer-list-details{display:grid;gap:8px;padding:12px}
+.layer-list-details h4{margin:0;font-size:13px}
 .layer-list-details :is(p,calcite-label){margin:0}
 .layer-list-details input[type=range]{width:100%;margin:0;accent-color:var(--calcite-color-brand)}
 .scene-timeline{display:grid;gap:8px;padding:10px 0 4px}
@@ -58,21 +94,29 @@ arcgis-map{width:100%;height:100%;display:block}
 .scene-timeline-controls label{display:inline-flex;gap:6px;align-items:center;font-size:12px}
 .scene-timeline-controls select{font:inherit;padding:4px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-2)}
 .scene-timeline-help{margin:0;font-size:12px;color:var(--calcite-color-text-2)}
-.scene-call-label-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.inline-scene-canvas .scene-call-label-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .scene-call-label-overlay > div{position:absolute;top:0;left:0;max-width:min(240px,80%);padding:3px 6px;border:1px solid #a78855;border-radius:4px;background:#17191de8;color:#fff2d7;font:600 11px/1.3 system-ui,sans-serif;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:1020px){
-  #workspace,#workspace.review-closed{grid-template-columns:80px minmax(238px,310px) minmax(0,1fr) 72px;grid-template-rows:minmax(360px,1fr) auto auto;grid-template-areas:'workflow left map rail' 'workflow left footer rail' 'workflow left right rail';overflow:auto}
+  #workspace,#workspace.review-closed{grid-template-columns:80px minmax(238px,310px) minmax(0,1fr) 72px;grid-template-rows:minmax(360px,1fr) auto;grid-template-areas:'workflow left map rail' 'workflow left right rail';overflow:auto}
   #analysis-rail,#workflow-rail{position:sticky;top:0;align-self:start;box-sizing:border-box;max-height:calc(100dvh - 100px)}
   #panel-right{border-top:1px solid var(--calcite-color-border-2);border-left:0;max-height:52vh}
 }
 @media(max-width:650px){
-  #workspace,#workspace.review-closed{grid-template-columns:68px minmax(0,1fr);grid-template-rows:max-content minmax(340px,52vh) max-content max-content max-content;grid-template-areas:'workflow left' 'workflow map' 'workflow footer' 'workflow rail' 'workflow right';overflow:auto}
+  #workspace,#workspace.review-closed{grid-template-columns:68px minmax(0,1fr);grid-template-rows:max-content minmax(340px,52vh) max-content max-content;grid-template-areas:'workflow left' 'workflow map' 'workflow rail' 'workflow right';overflow:auto}
   #panel-left{min-width:0;border-right:0;border-bottom:1px solid var(--calcite-color-border-2);max-height:55vh}
   #analysis-rail{position:static;flex-direction:row;flex-wrap:wrap;border-left:0}
   #analysis-rail button{flex:1}
 }
 
 .display-settings{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#session-log{display:grid;gap:8px;border-top:1px solid var(--calcite-color-border-2);padding-block-start:12px;min-width:0}
+#session-log :is(h3,p){margin:0}
+#session-log h3{font-size:15px}
+#session-log p{font-size:13px}
+#session-log p:empty{display:none}
+.session-log-actions{display:flex;flex-wrap:wrap;gap:8px}
+#session-log summary{cursor:pointer;font-size:13px}
+#session-log pre{max-height:230px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 monospace;padding:8px;background:var(--calcite-color-foreground-2)}
 .portal-layer-panel{box-sizing:border-box;margin-block-start:12px;padding:12px;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);font:13px system-ui,sans-serif;overflow-wrap:anywhere}
 .portal-layer-panel form,.portal-layer-panel form label{display:grid;gap:5px}
 .portal-layer-panel form{gap:8px}
@@ -173,9 +217,24 @@ arcgis-map{width:100%;height:100%;display:block}
 .call-chart-plot{width:100%;min-width:0;overflow-x:auto}
 .call-chart-plot arcgis-chart{display:block;width:100%;height:330px}
 .call-chart-wide arcgis-chart{min-width:590px;height:340px}
-.call-chart-key{display:flex;flex-wrap:wrap;gap:4px 9px;list-style:none;padding:0;margin:0;font-size:11px}
-.call-chart-key li{border-inline-start:7px solid;padding-inline-start:4px}
+.call-heat-scroll{width:100%;min-width:0;overflow-x:auto}
+.call-heat-map{border-spacing:2px;font-size:11px;text-align:center}
+.call-heat-caption{text-align:left;padding:2px 0 5px;color:var(--calcite-color-text-2)}
+.call-heat-map th{white-space:nowrap;padding:2px 4px}
+.call-heat-map th:first-child{position:sticky;left:0;background:var(--calcite-color-foreground-1,#212b36);text-align:left}
+.call-heat-map td{padding:4px 3px;border-radius:2px;background:var(--calcite-color-foreground-2,#2b333e);color:var(--calcite-color-text-2)}
+.call-heat-map td.has-calls{background:color-mix(in srgb,#5296c9 var(--heat-intensity),#dbeeff);color:#101828}
+.call-heat-legend{display:flex;align-items:center;gap:6px;font-size:11px}
+.call-heat-zero{padding:2px 4px;background:var(--calcite-color-foreground-2,#2b333e);border-radius:2px}
+.call-heat-scale{width:48px;height:9px;border-radius:2px;background:linear-gradient(to right,#b7d7f1,#5296c9)}
+.call-heat-scale.single{width:12px;background:#5296c9}
 .call-chart-data{overflow:auto;max-height:250px}
 .call-chart-data summary{cursor:pointer}
 .call-chart-data table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
 .call-chart-data th,.call-chart-data td{padding:4px;border-bottom:1px solid var(--calcite-color-border-3)}
+
+.parameter-tooltip{position:fixed;inset:auto;margin:0;box-sizing:border-box;max-width:min(290px,calc(100vw - 16px));padding:7px 10px;border:1px solid var(--calcite-color-border-2,#536070);border-radius:4px;background:var(--calcite-color-foreground-1,#212b36);color:var(--calcite-color-text-1,#eee);font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;box-shadow:0 3px 10px #0004}
+
+.tower-step{border:1px solid var(--calcite-color-border-2);border-radius:4px;padding:8px}
+.tower-step-title{font-size:14px;margin:0}
+.tower-step-help{line-height:1.4;margin:0 0 6px}

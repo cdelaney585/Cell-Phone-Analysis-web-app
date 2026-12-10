@@ -1,3 +1,5 @@
+import { parameterHelp } from './parameter-help.js';
+import { recordSessionAction } from './session-log.js';
 export function mountTimelinePlayback(parent,main,getTimes){
   const make=(tag,parent,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;};
   const root=make('section',parent);root.className='scene-timeline';root.setAttribute('aria-label','Timeline playback');
@@ -14,17 +16,19 @@ export function mountTimelinePlayback(parent,main,getTimes){
   };
   const interval=select('Step interval',[[0,'Each call time'],[15000,'15 seconds'],[30000,'30 seconds'],[60000,'1 minute'],[300000,'5 minutes'],[900000,'15 minutes'],[3600000,'1 hour']]);
   const speed=select('Playback speed',[[1500,'Slow'],[800,'Normal'],[350,'Fast']]);speed.value='800';
+  parameterHelp(interval,'How much call time each step covers. Each call time steps through distinct timestamps instead of fixed-duration windows.');
+  parameterHelp(speed,'How quickly playback advances to the next step. It does not change the amount of call time in a step.');
   const help=make('p',root,'2D and 3D share a time range. Playback skips intervals without call records.');
   help.className='scene-timeline-help';
   let timer=null, times=getTimes(), windowTimes=null, windowInterval=null, windows=[];
-  function pause(){if(timer!==null)clearInterval(timer);timer=null;play.textContent='Play';}
+  function pause(){if(timer!==null){clearInterval(timer);recordSessionAction('Timeline','Playback stopped');}timer=null;play.textContent='Play';}
   function sync(){
     const current=getTimes();if(current!==times){times=current;pause();}
     for(const el of [previous,play,next,reset,interval,speed])el.disabled=main.disabled;
   }
   function commit(lo,hi){
     main.minValue=lo;main.maxValue=hi;
-    main.dispatchEvent(new CustomEvent('calciteSliderChange',{bubbles:true}));
+    main.dispatchEvent(new CustomEvent('calciteSliderChange',{bubbles:true,detail:{playback:true}}));
     sync();
   }
   function steps(){

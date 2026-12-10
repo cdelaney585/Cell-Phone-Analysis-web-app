@@ -13,8 +13,12 @@ const reportCss=`
   dt { color: #324f60; font-size: 8pt; font-weight: 700; }
   dd { margin: 2pt 0 0; overflow-wrap: anywhere; }
   figure { margin: 0 0 12pt; break-inside: avoid; }
-  .map-image { border: 1px solid #8ba0af; padding: 4pt; }
-  img { display: block; width: 100%; max-height: 135mm; object-fit: contain; }
+  .map-image { background: #17303e; width: fit-content; max-width: 100%; margin-inline: auto; }
+  img { display: block; width: auto; height: auto; max-width: 100%; max-height: 120mm; }
+  h1, .report-notes { overflow-wrap: anywhere; }
+  .report-notes { margin: 0 0 12pt; }
+  .report-notes p { white-space: pre-wrap; }
+  @media print { .records { break-before: page; } }
   figcaption { color: #324f60; font-size: 8pt; margin-top: 4pt; overflow-wrap: anywhere; }
   .note { color: #324f60; border-left: 2pt solid #8ba0af; padding-left: 7pt; margin: 0 0 14pt; break-inside: avoid; }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
@@ -26,7 +30,7 @@ const reportCss=`
   @media screen { body { max-width: 900px; margin: 16px auto; padding: 0 16px; } }
 `;
 
-export async function printCaseReport({imageUrl, attribution, fictional, zone, range, rows}) {
+export async function printCaseReport({imageUrl, attribution, fictional, zone, range, rows, title, productionDate, author, notes}) {
   const frame=document.createElement('iframe');
   frame.title='Printable case review';
   frame.style.cssText='width:0;height:0;border:0;position:fixed';
@@ -34,7 +38,7 @@ export async function printCaseReport({imageUrl, attribution, fictional, zone, r
   try {
     const doc=frame.contentDocument;
     doc.documentElement.lang='en';
-    doc.title='Cell Phone Analysis — Case review';
+    doc.title=title || 'Cell Phone Analysis';
     const make=(tag,parent,text)=>{
       const el=doc.createElement(tag);
       if(text!=null)el.textContent=text;
@@ -44,7 +48,9 @@ export async function printCaseReport({imageUrl, attribution, fictional, zone, r
     make('style',doc.head,reportCss);
     const header=make('header',doc.body);
     make('p',header,fictional?'Case review · Fictional example':'Case review').className='eyebrow';
-    make('h1',header,'Cell Phone Analysis');
+    make('h1',header,doc.title);
+    if(productionDate)make('p',header,`Production date: ${productionDate}`);
+    if(author)make('p',header,`Author: ${author}`);
     const summary=make('dl',doc.body);
     for(const [label,value] of [['Time zone',zone],['Selected time range',range||'No calls in range'],['Call records',rows.length.toLocaleString()]]){
       const item=make('div',summary);
@@ -59,10 +65,16 @@ export async function printCaseReport({imageUrl, attribution, fictional, zone, r
     image.src=imageUrl;
     if(attribution)make('figcaption',map,attribution);
     make('p',doc.body,'A tower match does not pinpoint the device. Sectors show modeled coverage. Lines show call order, not travel routes.').className='note';
-    make('h2',doc.body,'Call records');
-    if(!rows.length)make('p',doc.body,'No call records in the selected range.');
+    if(notes?.trim()){
+      const section=make('section',doc.body);section.className='report-notes';
+      make('h2',section,'Notes');
+      make('p',section,notes);
+    }
+    const records=make('section',doc.body);records.className='records';
+    make('h2',records,'Call records');
+    if(!rows.length)make('p',records,'No call records in the selected range.');
     else {
-      const table=make('table',doc.body);
+      const table=make('table',records);
       const cols=make('colgroup',table);
       for(const width of [6,27,17,17,18,15])make('col',cols).style.width=`${width}%`;
       const head=make('tr',make('thead',table));

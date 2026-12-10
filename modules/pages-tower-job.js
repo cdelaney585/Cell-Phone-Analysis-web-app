@@ -1,3 +1,5 @@
+import { recordSessionAction } from './session-log.js';
+import { parameterHelp } from './parameter-help.js';
 import { jobErrorPanel } from './job-diagnostics.js';
 import { DEFAULT_OUTPUT_WKID, jobs, makeDerivedParameters } from './gp-workflow.js';
 import { suggestProjectedWkid } from './projected-wkid.js';
@@ -5,46 +7,59 @@ import { beginGpProgress, showJobOutput } from './gp-progress.js';
 
 export async function install(id,{enterprise}) {
   const m=window.__prowork.module(id);
-  if(!enterprise?.available('sites')){m.setController({});return;}
+  const available=Boolean(enterprise?.available('sites'));
   const root=document.querySelector('#panel-left calcite-block');
   const workspace=window.__app['cdr-workspace'], view=window.__esriView;
-  const hasLines=enterprise.available('lines');
+  const hasLines=Boolean(enterprise?.available('lines'));
   let busy=false, sessionGeneration=0, clearedInput;
   function make(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;}
   const host=root.firstElementChild;
   const options=host.querySelector('.tower-options');
-  const settings=make('div',null,options);settings.className='enterprise-job';settings.dataset.towerWkid='';
-  const pane=make('div',null,host);pane.className='enterprise-job';pane.dataset.job='sites';options.after(pane);
-  const prerequisite='Validate the tower CSV before running the job.';
+  const settings=make('section',null,host);settings.className='enterprise-job tower-step';settings.dataset.towerWkid='';options.before(settings);
+  make('h3','2. Select where the tower data is located',settings).className='tower-step-title';
+  make('p','Use Search on the 2D map to find the city or area covered by your tower data. Zoom to that area, then click Set WKID from map. If you know the projected WKID, you can enter it directly.',settings).className='tower-step-help';
+  const pane=make('section',null,host);pane.className='enterprise-job tower-step';pane.dataset.job='sites';options.after(pane);
+  make('h3','4. Run tool',pane).className='tower-step-title';
+  const prerequisite=available?'Complete steps 2 and 3 before running the tower tool.':'The tower tool is not configured for this deployment. You can still validate parameters and copy the tool inputs.';
   const label=make('calcite-label','Projected output coordinate system (WKID)',settings);
-  const wkid=make('calcite-input-number',null,label);wkid.min='1';wkid.step='1';wkid.value=String(DEFAULT_OUTPUT_WKID);
+  const wkid=make('calcite-input-number',null,label);wkid.min='1';wkid.step='1';wkid.placeholder=String(DEFAULT_OUTPUT_WKID);
+  parameterHelp(wkid,'The ArcGIS ID of the projected coordinate system used for the tower job output. This does not change how the input longitude and latitude are read.');
   const outputWkid=()=>String(wkid.value??'').trim()===''?DEFAULT_OUTPUT_WKID:Number(wkid.value);
-  const refresh=make('calcite-button','Refresh from map extent',settings);refresh.scale='s';refresh.appearance='outline';
+  const locationReady=()=>String(wkid.value??'').trim()!==''&&Number.isSafeInteger(outputWkid())&&outputWkid()>0;
+  const invalidateParameters=()=>{
+    const coverage=window.__app['cdr-tower-import-coverage'];
+    if(coverage?.getInputs?.())coverage.invalidate();
+    status.textContent=prerequisite;
+  };
+  const refresh=make('calcite-button','Set WKID from map',settings);refresh.scale='s';refresh.appearance='outline';
   const suggestion=make('small',null,settings);suggestion.setAttribute('role','status');
   refresh.onclick=()=>{
     if(busy)return;
     const suggested=suggestProjectedWkid(view.extent);
     wkid.value=String(suggested.wkid);
-    suggestion.textContent=`Applied ${suggested.name} (${suggested.wkid}).${suggested.local?'':' No single standard UTM zone fits this view.'}`;
+    invalidateParameters();
+    if(options.querySelector('[data-tower-column-form]'))options.open=true;
+    suggestion.textContent=suggested.local?`Applied ${suggested.name} (${suggested.wkid}).`:`Applied ${suggested.name} (${suggested.wkid}). No single standard UTM zone fits this view. Zoom in and try again, or enter a WKID manually.`;
   };
-  wkid.addEventListener('calciteInputNumberInput',()=>{suggestion.textContent='';});
-  const run=make('calcite-button','Run tower job',pane);run.width='full';run.scale='s';
-  make('small',hasLines?'Generates sector lines automatically if the tower job returns sites.':'Sector line generation is not configured.',pane);
+  wkid.addEventListener('calciteInputNumberInput',()=>{suggestion.textContent='';invalidateParameters();});
+  const run=make('calcite-button','Run tower job',pane);run.width='full';run.scale='s';run.disabled=!available;
+  if(available)make('small',hasLines?'Generates sector lines automatically if the tower job returns sites.':'Sector line generation is not configured.',pane);
   const status=make('small',prerequisite,pane);status.setAttribute('role','status');
   const diagnostics=jobErrorPanel(pane);
   const invalidator=e=>{
     if(!e.composedPath().some(x=>x.localName==='calcite-button'&&x.id==='clear-session'))return;
     sessionGeneration++;
     clearedInput=window.__app['cdr-tower-import-coverage']?.getInputs?.();
+    wkid.value='';suggestion.textContent='';
     diagnostics.clear();status.textContent=prerequisite;
   };
   run.addEventListener('click',async()=>{
-    if(busy)return;
+    if(busy||!available)return;
+    if(!locationReady()){status.textContent='Complete step 2: set the output WKID from the map or enter it manually.';await wkid.setFocus?.();return;}
     const coverage=window.__app['cdr-tower-import-coverage'];
     const input=coverage?.getInputs?.();
-    if(!input||input===clearedInput){status.textContent='Validate your tower CSV first.';if(options.querySelector('[data-tower-column-form]'))options.open=true;return;}
+    if(!input||input===clearedInput){status.textContent='Complete step 3: validate the tower parameters first.';if(options.querySelector('[data-tower-column-form]'))options.open=true;return;}
     const wkidValue=outputWkid();
-    if(!Number.isSafeInteger(wkidValue)||wkidValue<=0){status.textContent='Enter a projected output WKID.';options.open=true;await wkid.setFocus?.();return;}
     options.open=false;
     const generation=sessionGeneration, context={revision:workspace.jobSnapshot().revision};
     context.unchanged=()=>pane.isConnected&&generation===sessionGeneration&&context.revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
@@ -66,6 +81,7 @@ export async function install(id,{enterprise}) {
       context.revision=workspace.jobSnapshot().revision;
       const {count,zoomed}=await rendering;
       if(!context.unchanged()){status.textContent='The case inputs changed.';return false;}
+      recordSessionAction('ArcGIS jobs',`${tool}: ${count?'results applied':'no mappable output'}`);
       context.count=count;
       if(count)context.zoomed=zoomed;
       return true;
@@ -83,6 +99,7 @@ export async function install(id,{enterprise}) {
       if(!context.count)status.textContent=kind==='lines'?'Tower outputs are on the map. The sector-lines job returned no mappable features.':'The tower job returned no mappable features.';
       if(context.count)status.textContent+=context.zoomed?' Zoomed to results.':' Could not zoom automatically.';
     }catch(error){
+      recordSessionAction('ArcGIS jobs',`${tool}: operation failed`);
       const prefix=kind==='lines'?'Tower results were added. Sector lines: ':'';
       if(error?.diagnostic){status.textContent=prefix+error.message;diagnostics.show(error,tool,context.unchanged()?retry=>finish(kind,retry,context,true):null);}
       else if(/^(Sign in to Portal|Enter an appropriate|Another ArcGIS job)/.test(error?.message||'')){status.textContent=prefix+error.message;}
@@ -91,5 +108,5 @@ export async function install(id,{enterprise}) {
   }
   document.addEventListener('click',invalidator,true);
   m.onTeardown(()=>{settings.remove();pane.remove();document.removeEventListener('click',invalidator,true);});
-  m.setController({outputWkid});
+  m.setController({outputWkid,locationReady,requiresLocation:true});
 }

@@ -1,3 +1,4 @@
+import { recordSessionAction } from './session-log.js';
 import { jobErrorPanel } from './job-diagnostics.js';
 import { beginGpProgress, showJobOutput } from './gp-progress.js';
 import { jobs, optionalOutputDiagnostic, makeCallParameters, makeDerivedParameters } from './gp-workflow.js';
@@ -8,28 +9,28 @@ export function install(id,{enterprise}) {
   const add=(parent,tag,message)=>{const el=document.createElement(tag);el.textContent=message;parent.append(el);return el;};
   const controls={};
   const specs=[
-    ['calls','Run call matching','Validate the call CSV and run the tower job for the same case first.'],
+    ['calls','Run call matching','Complete step 3 and run the tower job for the same case before matching calls.'],
     ['tracks',null,'Runs automatically if call matching returns points.'],
     ['time',null,'Runs automatically if call matching returns points.']
   ];
   for(const [kind,label,prerequisite] of specs){
     const available=enterprise?.available(kind);
-    if(!available&&(label||!enterprise?.available('calls')))continue;
+    if(kind!=='calls'&&!available&&!enterprise?.available('calls'))continue;
     const host=document.getElementById(`workflow-${kind}`)?.firstElementChild;
     if(!host)throw Error(`Workflow section is unavailable for ${kind}.`);
     const box=add(host,'div','');box.className='enterprise-job';box.dataset.job=kind;
     const options=kind==='calls'?host.querySelector('[data-call-options]'):null;
-    if(options)options.after(box);
+    if(options){box.classList.add('tower-step');add(box,'h3','4. Run tool').className='tower-step-title';}
     if(kind==='time')host.querySelector('calcite-button')?.before(box);
     const button=label?add(box,'calcite-button',label):null;
-    if(button){button.scale='s';button.width='full';button.appearance='outline';}
-    const initial=available?prerequisite:'This tool is not configured.';
+    if(button){button.scale='s';button.width='full';button.appearance='outline';button.disabled=!available;}
+    const initial=available?prerequisite:kind==='calls'?'Call matching is not configured for this deployment. You can still validate the spreadsheet.':'This tool is not configured.';
     const status=add(box,'small',initial);status.setAttribute('role','status');
     const diagnostics=jobErrorPanel(box);
     controls[kind]={box,button,status,diagnostics,initial,available};
     if(!button)continue;
     button.onclick=async()=>{
-      if(button.loading)return;
+      if(button.loading||!available)return;
       const before=workspace.jobSnapshot(), {sets}=before;
       if(options?.querySelector('[data-missing-parameter]')){
         options.open=true;
@@ -66,6 +67,7 @@ export function install(id,{enterprise}) {
     let final;
     try{
       const success=await stage(kind,operation,context,mode,followOns,progress);
+      recordSessionAction('ArcGIS jobs',`${jobs[kind].name}: ${success?'results applied':'results unavailable or incomplete'}`);
       final=owner.status.textContent;
       if(kind==='calls'&&mode!=='optional'&&success&&current(context))window.__app['pages-analysis-rail']?.show2D();
       if(!followOns.length)return;
@@ -83,9 +85,10 @@ export function install(id,{enterprise}) {
           controls[k].status.textContent='Skipped: case inputs changed.';incomplete.push(k);continue;
         }
         const ok=await stage(k,update=>enterprise.runJob(k,makeDerivedParameters(k,workspace.jobSnapshot().sets),update),context,'run',[],progress);
+        recordSessionAction('ArcGIS jobs',`${jobs[k].name}: ${ok?'results applied':'results unavailable or incomplete'}`);
         if(!ok)incomplete.push(k);
       }
-      final+=incomplete.length?' Some follow-up outputs are unavailable. Check 2D or 3D for details.':' Configured follow-up outputs are ready.';
+      final+=incomplete.length?' Some follow-up outputs are unavailable. Open Map for details.':' Configured follow-up outputs are ready.';
     }finally{
       owner.status.textContent=final??owner.status.textContent;
       progress.finish(jobs[kind].name,owner.status.textContent);
@@ -116,10 +119,10 @@ export function install(id,{enterprise}) {
       const warning=results[optionalOutputDiagnostic];
       status.textContent=mode==='optional'?(warning?'Call matching results are still available.':'Optional outputs retrieved. Any returned features are on the map.'):
         !count?'The job returned no mappable features.':
-        kind==='time'?(sceneReady?`${count} time points ready. Select 3D to view.`:sceneFailed?`${n} time points are available in 2D. Use Open 3D time view to retry without rerunning the job.`:sceneCount?`${sceneCount} time points displayed in the 3D scene.`:'No time points are visible in the 3D scene.'):
+        kind==='time'?(sceneReady?`${count} time points ready. In Map, select 3D by time to view.`:sceneFailed?`${n} time points are available in 2D. In Map, select 3D by time to retry without rerunning the job.`:sceneCount?`${sceneCount} time points displayed in the 3D scene.`:'No time points are visible in the 3D scene.'):
         kind==='calls'?`${n} matched call points. Check Records for unmatched calls in the current time range.`:`${n} output features added to the map.`;
       if(count&&kind!=='time')status.textContent+=zoomed?' Zoomed to results.':' Could not zoom automatically.';
-      if(kind==='calls'&&mode!=='optional')status.textContent+=' Tower sites, Tower sectors, and Sector lines are hidden. Show them again in Map layers.';
+      if(kind==='calls'&&mode!=='optional')status.textContent+=' Tower sites, Tower sectors, and Sector lines are hidden. Open Map to show them again.';
       if(kind==='calls'&&results.out_timing_advance_bands){
         const bands=workspace.jobGeometryCount('bands');
         status.textContent+=bands?` ${bands.toLocaleString()} timing advance ${bands===1?'band':'bands'} added to the map.`:' ArcGIS returned no mappable timing advance bands.';

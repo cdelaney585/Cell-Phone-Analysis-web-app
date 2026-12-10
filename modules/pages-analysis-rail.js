@@ -1,6 +1,8 @@
+import { parameterHelp } from './parameter-help.js';
 import { displayTimeChange, displayTimeLabel, refreshSystemTimeZone, setTimeZonePreference, supportedTimeZones, timeZonePreference } from './display-time.js';
 
 import { mountMappingSettings } from './field-mapping-settings.js';
+import { mountSessionLog } from './session-log.js';
 
 export function install(id,{enterprise}={}) {
   const module=window.__prowork.module(id);
@@ -12,13 +14,10 @@ export function install(id,{enterprise}={}) {
   const workflows=[...workflowRail.querySelectorAll('button[data-workflow]')].map(button=>({
     button, key:button.dataset.workflow, section:document.getElementById(button.getAttribute('aria-controls'))
   }));
-  for(const {key,section} of workflows){
-    if(!['tracks','time'].includes(key)||enterprise?.available(key))continue;
-    const info=document.createElement('p');
-    info.className='workflow-availability';
-    info.textContent=key==='time'?'Generating 3D time points requires a configured ArcGIS Enterprise service.':'Generating 2D tracks requires a configured ArcGIS Enterprise service.';
-    section.firstElementChild.append(info);
-    module.onTeardown(()=>info.remove());
+  for(const key of ['tracks','time']){
+    const section=document.getElementById(`workflow-${key}`);
+    if(enterprise?.available(key)||section.querySelector('.enterprise-job'))continue;
+    section.hidden=true;
   }
   function showWorkflow(key,reveal=false){
     for(const {button,section,key:kind} of workflows){
@@ -31,20 +30,7 @@ export function install(id,{enterprise}={}) {
     workflowPane.scrollTop=0;
     if(reveal&&matchMedia('(max-width: 650px)').matches)workflowPane.scrollIntoView({block:'nearest'});
   }
-  for(const {button,key} of workflows){
-    if(key==='time')button.setAttribute('aria-pressed','false');
-    button.onclick=async()=>{
-      showWorkflow(key,true);
-      if(key==='tracks')reviewController.closeScene();
-      if(key!=='time')return;
-      if(button.getAttribute('aria-pressed')!=='true'&&footer.hidden)showTimeline(true);
-      const pending=reviewController.toggleScene();
-      if(button.getAttribute('aria-pressed')==='true'&&matchMedia('(max-width: 650px)').matches){
-        document.getElementById('analysis-scene')?.scrollIntoView({block:'nearest'});
-      }
-      try{await pending;}catch(error){reviewController.announce(error.message||String(error),true);}
-    };
-  }
+  for(const {button,key} of workflows)button.onclick=()=>showWorkflow(key,true);
   showWorkflow('sites');
   workflowRail.hidden=false;
   const review=document.querySelector('#panel-right');
@@ -63,6 +49,7 @@ export function install(id,{enterprise}={}) {
   label.htmlFor='display-time-zone';
   const select=document.createElement('select');
   select.id='display-time-zone';
+  parameterHelp(select,'The time zone for the timeline and map pop-ups. The app also uses it to interpret CSV timestamps that lack an offset when you validate the file.');
   select.setAttribute('aria-describedby','display-time-zone-help');
   select.add(new Option('System time (default)','system'));
   select.add(new Option('UTC','UTC'));
@@ -77,6 +64,7 @@ export function install(id,{enterprise}={}) {
   settings.append(appearance,label,select,help,active);
   const unmountMappingSettings=mountMappingSettings(settings);
   module.onTeardown(unmountMappingSettings);
+  module.onTeardown(mountSessionLog(settings));
   const syncSettings=()=>{
     select.value=timeZonePreference();
     active.textContent=`Displaying times in ${displayTimeLabel()}.`;
@@ -127,5 +115,16 @@ export function install(id,{enterprise}={}) {
     for(const {button,section} of workflows){button.onclick=null;section.hidden=false;}
     workflowPanel.heading='Case workflow';
   });
-  module.setController({show2D(){reviewController.closeScene();showWorkflow('tracks');}});
+  module.setController({
+    show2D(){reviewController.closeScene();showWorkflow('map');},
+    async show3D(){
+      if(reviewController.sceneVisible())return;
+      if(footer.hidden)showTimeline(true);
+      const pending=reviewController.openScene();
+      if(reviewController.sceneVisible()&&matchMedia('(max-width: 650px)').matches){
+        document.getElementById('analysis-scene')?.scrollIntoView({block:'nearest'});
+      }
+      await pending;
+    }
+  });
 }

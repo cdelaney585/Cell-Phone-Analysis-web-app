@@ -19,17 +19,22 @@
 <nav id="workflow-rail" aria-label="Case workflows" hidden>
   <button type="button" data-workflow="sites" aria-controls="workflow-sites" aria-expanded="true"><calcite-icon icon="upload" scale="s" aria-hidden="true"></calcite-icon><span>Load towers</span></button>
   <button type="button" data-workflow="calls" aria-controls="workflow-calls" aria-expanded="false"><calcite-icon icon="table" scale="s" aria-hidden="true"></calcite-icon><span>Match calls</span></button>
-  <button type="button" data-workflow="tracks" aria-controls="workflow-tracks" aria-expanded="false"><calcite-icon icon="line" scale="s" aria-hidden="true"></calcite-icon><span>2D</span></button>
-  <button type="button" data-workflow="time" aria-controls="workflow-time" aria-expanded="false"><calcite-icon icon="cube" scale="s" aria-hidden="true"></calcite-icon><span>3D</span></button>
-  <button type="button" data-workflow="layers" aria-controls="workflow-layers" aria-expanded="false"><calcite-icon icon="layers" scale="s" aria-hidden="true"></calcite-icon><span>Map layers</span></button>
+  <button type="button" data-workflow="map" aria-controls="workflow-layers" aria-expanded="false"><calcite-icon icon="layers" scale="s" aria-hidden="true"></calcite-icon><span>Map</span></button>
   <button type="button" data-workflow="explore" aria-controls="workflow-explore" aria-expanded="false"><calcite-icon icon="print" scale="s" aria-hidden="true"></calcite-icon><span>Print</span></button>
 </nav>
 <aside id="panel-left" aria-label="Case workflow">
   <calcite-action-bar hidden></calcite-action-bar>
   <calcite-panel heading="Case workflow">
     <div class="panel-body"></div>
-    <section id="workflow-layers" class="panel-body" aria-label="Map layers" hidden>
-      <p>Check layers to show them on the 2D map. Drag to change the drawing order, or open <strong>Layer details</strong> to adjust transparency. Portal layers are for reference only.</p>
+    <section id="workflow-layers" class="panel-body" aria-label="Map controls" hidden>
+      <fieldset class="map-view-controls">
+        <legend>Map view</legend>
+        <div id="map-view-switch" role="group" aria-label="Choose map view"></div>
+        <p id="map-view-help" role="status">3D by time becomes available when 3D time points are ready.</p>
+      </fieldset>
+      <calcite-label layout="inline"><calcite-checkbox id="show-call-labels" checked></calcite-checkbox>Show call labels</calcite-label>
+      <h3 class="map-layer-heading">2D map layers</h3>
+      <p>Check layers to show them on the 2D map. Drag to change the drawing order. In a layer’s <strong>Menu</strong>, select <strong>Zoom to layer</strong> or <strong>Layer details</strong> to toggle its legend and adjust transparency. Portal layers are for reference only.</p>
       <arcgis-layer-list-next id="analysis-layer-list" visibility-appearance="checkbox" drag-enabled min-drag-enabled-items="2" show-filter min-filter-items="5" filter-placeholder="Filter layers" show-errors></arcgis-layer-list-next>
     </section>
   </calcite-panel>
@@ -39,6 +44,9 @@
     <arcgis-zoom slot="top-left"></arcgis-zoom>
     <arcgis-expand id="address-search" slot="top-left" expand-icon="search" expand-tooltip="Search addresses" collapse-tooltip="Close address search">
       <arcgis-search all-placeholder="Search addresses" suggestions-disabled></arcgis-search>
+    </arcgis-expand>
+    <arcgis-expand id="basemap-switcher" slot="top-right" expand-icon="basemap" expand-tooltip="Switch basemap" collapse-tooltip="Close basemap gallery">
+      <arcgis-basemap-gallery></arcgis-basemap-gallery>
     </arcgis-expand>
   </arcgis-map>
 </main>
