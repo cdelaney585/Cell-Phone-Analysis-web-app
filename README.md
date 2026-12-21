@@ -2,6 +2,8 @@
 
 Static ArcGIS Maps SDK app for GitHub Pages. It does not require ProWork, `arcctl`, npm, or a build step at runtime. The workspace starts without case data. To switch between light and dark mode, open **Settings** on the right rail. Do not upload or use real case data on a public demo site.
 
+For product research and engineering priorities, see the [product roadmap](docs/product-roadmap.md). The repository's [Product manager agent](.github/agents/product-manager.agent.md) maintains the research and roadmap when assigned.
+
 ## Deploy
 
 Commit and push from `C:\CellPhoneAnalysisWebApp\Cell-Phone-Analysis-web-app` to the branch serving `cdelaney585/Cell-Phone-Analysis-web-app`. Pages should deploy from `main` → `/(root)` if using the default setup. After a successful Pages deployment, open `https://cdelaney585.github.io/Cell-Phone-Analysis-web-app/`. Keep `index.html`, the JS and CSS files, and `modules/` in the repository root. Never commit case spreadsheets, job outputs, credentials, or private endpoints.
