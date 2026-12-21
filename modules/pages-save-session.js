@@ -18,6 +18,7 @@ export function install(id,{enterprise}){
   input.setAttribute('aria-describedby','save-session-help');
   parameterHelp(input,'The name of the new Portal folder and the suffix used to identify the private layers published for this session.');
   const help=make('p',form,'Start with a letter or number. Use only letters, numbers, spaces, hyphens or underscores. Outputs are published as private layers in a new My Content folder. Existing items are not overwritten.');help.id='save-session-help';
+  make('p',form,'Only single-source workflow outputs are listed here. Multi-input workspace results, source records and lineage are not published or saved.');
   const preview=make('ul',form);preview.setAttribute('aria-label','Session outputs');
   const status=make('p',form);status.setAttribute('role','status');
   const results=make('ul',form);results.setAttribute('aria-label','Published items');
