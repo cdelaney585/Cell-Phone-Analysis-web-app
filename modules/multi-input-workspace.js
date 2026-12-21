@@ -27,8 +27,8 @@ export async function install(id, { enterprise }) {
   const [GraphicsLayer, Graphic, geometry] = await $arcgis.import([
     '@arcgis/core/layers/GraphicsLayer.js', '@arcgis/core/Graphic.js', '@arcgis/core/geometry/support/jsonUtils.js'
   ]);
-  const layers = new Map();
-  let destroyed = false, inputEpoch = 0;
+  const layers = new Map(), parkedLayers = new Map();
+  let destroyed = false, inputEpoch = 0, reviewActive = false;
   const host = document.getElementById('workflow-sites').parentElement;
   const root = document.createElement('details');
   root.className = 'enterprise-job multi-input-workspace';
@@ -50,9 +50,10 @@ export async function install(id, { enterprise }) {
     const el = add(parent, 'button', text); el.type = 'button'; el.onclick = action; return el;
   }
   function setStatus(message) { if (!destroyed) status.textContent = message; }
+  const notify = () => window.dispatchEvent(new Event('multi-input-workspace-change'));
   function clearLayers(sourceId) {
     for (const [key, layer] of layers) if (!sourceId || key.startsWith(sourceId + ':')) {
-      map.remove(layer); layer.destroy?.(); layers.delete(key);
+      map.remove(layer); layer.destroy?.(); layers.delete(key); parkedLayers.delete(layer);
     }
   }
   function drawLayers() {
@@ -78,7 +79,8 @@ export async function install(id, { enterprise }) {
           let layer = layers.get(key);
           if (!layer) {
             layer = new GraphicsLayer({ title: `Multi-input ${source.label}: ${kind}`, visible: source.visible !== false });
-            layers.set(key, layer); map.add(layer);
+            layers.set(key, layer);
+            if (reviewActive) parkedLayers.set(layer, null); else map.add(layer);
           } else {
             layer.title = `Multi-input ${source.label}: ${kind}`;
             layer.removeAll();
@@ -89,7 +91,7 @@ export async function install(id, { enterprise }) {
       }
     }
     for (const [key, layer] of layers) if (!current.has(key)) {
-      map.remove(layer); layer.destroy?.(); layers.delete(key);
+      map.remove(layer); layer.destroy?.(); layers.delete(key); parkedLayers.delete(layer);
     }
   }
   function draftFor(source) {
@@ -237,7 +239,9 @@ export async function install(id, { enterprise }) {
         visible.onchange = () => {
           source.visible = visible.checked;
           for (const [key, layer] of layers) if (key.startsWith(source.id + ':')) layer.visible = visible.checked;
+          notify();
         };
+        visible.dataset.sourceVisibility = source.id;
       }
       if (source.attempt?.status) add(card, 'p', `Latest job: ${source.attempt.status}. ${source.attempt.message || ''}`);
       if (source.attempt?.retry) button(card, 'Retry result retrieval', () => retry(source.id));
@@ -252,6 +256,7 @@ export async function install(id, { enterprise }) {
       });
       rowDetails(card, source);
     }
+    notify();
   }
   function valid(source) {
     if (!source?.validated) throw Error('Validate this source first.');
@@ -393,13 +398,40 @@ export async function install(id, { enterprise }) {
   document.addEventListener('click', clear, true);
   module.onTeardown(() => { destroyed = true; model.clear(); clearLayers(); document.removeEventListener('click', clear, true); root.remove(); });
   module.setController({
-    hasVisibleOutputs: () => [...layers.values()].some(layer => layer.visible),
+    hasVisibleOutputs: () => !reviewActive && [...layers.values()].some(layer => layer.visible),
+    reviewActive: () => reviewActive,
+    setReviewActive(active) {
+      active = !!active;
+      if (reviewActive === active) return;
+      reviewActive = active;
+      if (active) {
+        for (const layer of layers.values()) parkedLayers.set(layer, map.layers.indexOf(layer));
+        for (const layer of layers.values()) map.remove(layer);
+      } else {
+        const parked = [...parkedLayers].sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity));
+        for (const [layer, index] of parked) {
+          if (index === null) map.add(layer);
+          else if (index >= 0) map.add(layer, index);
+        }
+        parkedLayers.clear();
+      }
+    },
+    setSourceVisibility(id, version, visible) {
+      const source = model.get(id);
+      if (!source || source.version !== version || typeof visible !== 'boolean') return false;
+      source.visible = visible;
+      for (const [key, layer] of layers) if (key.startsWith(id + ':')) layer.visible = visible;
+      const checkbox = [...sourceList.querySelectorAll('[data-source-visibility]')].find(el => el.dataset.sourceVisibility === id);
+      if (checkbox) checkbox.checked = visible;
+      notify();
+      return true;
+    },
     // A snapshot is deliberately source-level; no output-to-row mapping is asserted.
     snapshot: () => model.list().map(source => ({
       id: source.id, version: source.version, kind: source.kind, label: source.label,
       inventoryId: source.inventoryId || null, counts: counts(source),
       inventoryVersion: model.get(source.inventoryId)?.version ?? null,
-      validated: !!source.validated, lineage: 'unverified', hasResults: !!source.results,
+      validated: !!source.validated, lineage: 'unverified', hasResults: !!source.results, visible: source.visible !== false,
       mapDiagnostics: structuredClone(source.mapDiagnostics ?? {})
     })),
     describe: (id, version) => {
@@ -418,7 +450,7 @@ export async function install(id, { enterprise }) {
       return structuredClone(source.validated.map(row => ({
         sourceId: source.id, sourceVersion: source.version, ordinal: row.ordinal,
         startLine: row.startLine, endLine: row.endLine, values: row.values,
-        normalized: row.normalized ?? null, status: row.status, reasons: row.reasons
+        normalized: row.normalized ?? null, timestamp: row.timestamp ?? null, status: row.status, reasons: row.reasons
       })));
     }
   });

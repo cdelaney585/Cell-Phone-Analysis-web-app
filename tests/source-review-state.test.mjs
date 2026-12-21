@@ -120,6 +120,7 @@ test('full range uses only included known times, including a single instant', ()
   state.addSource(source('A', '1', [event('unknown', null), event('single', 50)]));
   state.addSource(source('B', '1', [event('other', 100)]));
   state.setIncluded('B', '1', false);
+  assert.deepEqual(state.timelineTimes(), [50]);
   assert.equal(state.fullRange().applied, true);
   assert.deepEqual(state.snapshot().window, {start:50, end:50});
   state.setIncluded('A', '1', false);

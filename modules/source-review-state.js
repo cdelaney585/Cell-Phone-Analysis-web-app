@@ -27,7 +27,9 @@
  * epoch-millisecond bounds; `fullRange()` uses included known times, or
  * returns not-applied without changing the window. `selectEvent(identity)`
  * selects an included, in-window or unknown-time event; `clearSelection()`
- * clears it. Invalid inputs throw without mutating state.
+ * clears it. `timelineTimes()` returns sorted distinct known instants from
+ * included sources, independent of the window. Invalid inputs throw without
+ * mutating state.
  *
  * `snapshot()` returns frozen copies: sources, window (null means all known
  * times), events in that window, unknownTimeEvents, mapCandidates and selection.
@@ -163,6 +165,10 @@ export function createSourceReviewState() {
       if (start === Infinity) return result(false);
       window = {start, end};
       return result(true, reconcileSelection());
+    },
+    timelineTimes() {
+      return [...new Set([...sources.values()].filter(source => source.included)
+        .flatMap(source => source.events.filter(event => event.time !== null).map(event => event.time)))].sort((a, b) => a - b);
     },
     selectEvent(identity) {
       const source = current(identity?.sourceKey, identity?.revision);

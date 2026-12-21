@@ -99,6 +99,18 @@ arcgis-map{width:100%;height:100%;display:block}
 .timeline-settings select{font:inherit;padding:4px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-2)}
 .scene-timeline-help,.timeline-result-status{flex-basis:100%;margin:0;font-size:12px;line-height:1.35;color:var(--calcite-color-text-2)}
 .timeline-legend{flex-basis:100%}
+.synchronized-review fieldset{min-width:0;margin-block:8px;padding:8px;border:1px solid var(--calcite-color-border-2)}
+.synchronized-review label{display:block;margin-block:6px;overflow-wrap:anywhere}
+.synchronized-review input[type=text]{box-sizing:border-box;max-width:100%;padding:5px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1)}
+.synchronized-review-source{padding-block:8px;border-bottom:1px solid var(--calcite-color-border-3);overflow-wrap:anywhere}
+.synchronized-review-source p{margin-block:4px}
+.synchronized-review-table{width:100%;border-collapse:collapse;font-size:12px}
+.synchronized-review-table :is(th,td){padding:4px;border-bottom:1px solid var(--calcite-color-border-3);text-align:left;overflow-wrap:anywhere}
+.synchronized-review section{overflow-x:auto}
+.synchronized-review dd{margin-inline-start:12px;overflow-wrap:anywhere}
+.synchronized-review :is(button,input,summary):focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
+.synchronized-review-map-notice{position:absolute;z-index:2;inset-block-start:4px;inset-inline:50px;max-width:640px;margin:0 auto;padding:6px 10px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-1);border-radius:var(--app-radius);font-size:12px}
+.synchronized-review-timeline-notice{margin:4px 0;font-size:12px;font-weight:600}
 .inline-scene-canvas .scene-call-label-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .scene-call-label-overlay > div{position:absolute;top:0;left:0;max-width:min(240px,80%);padding:3px 6px;border:1px solid #a78855;border-radius:4px;background:#17191de8;color:#fff2d7;font:600 11px/1.3 system-ui,sans-serif;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:1020px){

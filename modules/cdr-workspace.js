@@ -496,6 +496,7 @@ async function captureReportMap(){
 let printingReport=false;
 async function printReport(){
   if(printingReport)return;
+  if(window.__app['multi-input-workspace']?.reviewActive())throw Error('Close multi-source review before printing; this report contains only single-source records.');
   if(window.__app['multi-input-workspace']?.hasVisibleOutputs())throw Error('Hide multi-input map results before printing the single-source report; that report does not include multi-input records or lineage.');
   if(!state.rows.length&&!layers.sites.graphics.length)throw Error('Load data before printing.');
   printingReport=true;

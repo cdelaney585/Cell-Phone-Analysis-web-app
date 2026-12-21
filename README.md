@@ -94,8 +94,48 @@ Enterprise services; retention and permissions are deployment-dependent and
 not verified by the workspace. Do not
 use real records in a public demo.
 
-For later review integration, `window.__app['multi-input-workspace'].snapshot()`
-returns source IDs, versions, associations, counts and unverified lineage.
+### Synchronized source-row review
+
+Open **Synchronized source review (records)** alongside the multi-input
+workspace. Validated call sources are included independently; select or exclude
+each source without changing another. The source roster shows full-input status
+counts, while the review table counts only included sources within its shared
+inclusive window. Rejected rows with independently valid times remain in the
+window; unavailable, invalid or DST-ambiguous times are listed separately,
+outside the window count. Validate a source before its rows are available for
+review. Record buttons show the source, original row values, validation status,
+input time zone and known reasons. A subscriber value is not a verified device
+or person; an unresolved row is not a confirmed match or non-match.
+
+Enter window bounds with explicit UTC offsets, or use **Full range** and the
+previous/next event-time buttons. Equal instants are grouped and empty intervals
+are skipped when stepping. The display time-zone setting changes formatting,
+not the source's previously normalized instants. An empty interval does not
+establish that no activity occurred.
+
+**Partial implementation:** the current service does not provide verified
+feature-to-row lineage or a verified common 3D time basis. This review therefore
+does not synchronize its records with the 2D map, 3D scene, legacy timeline,
+legacy charts or legacy records, and cannot select a map feature from a row.
+While the review is open, multi-input layers are removed from the map to avoid
+presenting unfiltered results as synchronized; the visible map/scene may still
+contain legacy or reference data. A persistent notice identifies that
+distinction. Close review to restore the multi-input layers. The roster's
+separate **Show source results outside review** control shares the source-level
+visibility preference with the multi-input card; individual layer-list
+visibility can also affect what is shown after review closes. Source inclusion
+does not change that map preference. Close review before printing: the existing
+report is single-source only and never includes multi-input review records.
+
+The shared window and source selections are in-memory only; clear session
+removes them. No source data is uploaded or persisted by opening review.
+Unmatched or unresolved rows remain accessible when supplied, without a
+fabricated reason or map association. A sector is not a measured location;
+shared sectors do not establish co-location, identity, communication or a
+route.
+
+For review integration, `window.__app['multi-input-workspace'].snapshot()`
+returns source IDs, versions, associations, counts, visibility and unverified lineage.
 `describe(id, version)` and `readRows(id, version)` return copies only for the
 current validated version, otherwise `null`. Rows and source descriptions can
 contain sensitive data; this in-page API is not an authorization boundary and
