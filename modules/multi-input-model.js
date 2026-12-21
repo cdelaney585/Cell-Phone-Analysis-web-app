@@ -81,6 +81,19 @@ export function validateSource(source, config) {
   }
   const rows = source.rows.map(row => {
     const result = { ...row, sourceId: source.id, version: source.version, status: 'unresolved', reasons: [] };
+    let ts, adjusted = '';
+    if (source.kind === 'calls') {
+      // A rejected record can still have a valid time; adjusted DST values cannot.
+      result.timestamp = { instant: null, status: 'unavailable' };
+      if (!row.malformed) {
+        const rawTime = get(source, row, m.time);
+        ts = parseInputDateTime(rawTime, config.zone, {
+          dateOrder: config.dateOrder, onAdjustment: kind => { if (kind !== 'date-order') adjusted = kind; }
+        });
+        const status = !rawTime ? 'unavailable' : adjusted || (Number.isFinite(ts) ? 'valid' : 'invalid');
+        result.timestamp = { instant: status === 'valid' ? ts : null, status };
+      }
+    }
     if (row.malformed) { result.status = 'rejected'; result.reasons.push('Wrong number of CSV columns.'); return result; }
     let cell;
     try { cell = sourceSectorId(get(source, row, m.id), get(source, row, m.network), get(source, row, m.site), get(source, row, m.sector)); }
@@ -89,10 +102,6 @@ export function validateSource(source, config) {
     if (cell.length > 255) { result.status = 'rejected'; result.reasons.push('Sector identifier exceeds 255 characters.'); return result; }
     if (source.kind === 'calls') {
       const sub = get(source, row, m.sub), dest = get(source, row, m.dest);
-      let adjusted = '';
-      const ts = parseInputDateTime(get(source, row, m.time), config.zone, {
-        dateOrder: config.dateOrder, onAdjustment: kind => { if (kind !== 'date-order') adjusted = kind; }
-      });
       if (!sub || sub.length > 255 || dest.length > 255) result.reasons.push('Missing or oversized subscriber/destination.');
       if (!Number.isFinite(ts) || adjusted) result.reasons.push(adjusted ? `Ambiguous or nonexistent local time (${adjusted}); supply an explicit offset.` : 'Invalid or ambiguous timestamp.');
       result.normalized = { cell, sub, dest, ts };
