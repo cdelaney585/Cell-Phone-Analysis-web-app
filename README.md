@@ -61,3 +61,42 @@ Select **Charts** in the right rail. ArcGIS Charts Components render call totals
 Expand **ArcGIS error details** below the Run button to see the failure stage, the job ID when available, and the messages ArcGIS exposed to the browser. Use **Copy error details** and review the text before sharing it through an approved support channel. Browser blocks or server logging settings may limit what is shown.
 
 If the job succeeded but an output could not be retrieved or validated, the app names the failed output(s). When at least one timing advance distance column is mapped, the app requests **Timing advance bands** and automatically adds them to the map when ArcGIS returns mappable polygons. If only an optional call output is unavailable (timing advance bands or provider-estimated call locations), the app still displays the matched calls and sectors and flags the missing layer. **Retry result retrieval** only fetches the failed outputs from the existing job; it does not submit a new job. Keep the same inputs and tab open. If ArcGIS has already removed the job outputs, they can no longer be retrieved by retrying.
+
+## Multi-input workspace
+
+The **Multi-input workspace** is a separate, in-memory workflow alongside the
+existing single-source workflow. Add labeled call and inventory CSVs, review
+each source's mappings and settings, validate, and explicitly associate each
+call source with an inventory. Run the inventory job before call matching.
+Changing or removing an input clears its dependent results; other inputs remain.
+Clear session removes multi-input sources and their map layers as well.
+
+The multi-input workflow currently submits only sector ID, subscriber,
+timestamp and optional destination from calls. Other call fields remain local.
+Use explicit time zones and offsets; ambiguous or nonexistent local times are
+rejected for correction. Inventory dates and modeling assumptions require
+review. Invalid rows are shown locally; duplicate inventory IDs block the tower
+job. The existing 8 MB input limit applies.
+When using separate site, sector and network columns, component values cannot
+contain `|`; combined ID columns are used as supplied.
+
+GP results are attributed to the source job, but the service's output-to-row
+identity has not been verified. Therefore valid call rows remain **unresolved**,
+not inferred matched or unmatched; rejected rows retain their reasons.
+Subscribers are not verified people or devices. Tower/sector geometry is not a
+device location and a sequence is not a route. Existing single-source records,
+reports and Portal publication do not include multi-input sources or their
+outputs. Hide multi-input map layers before printing a single-source report.
+Source cards flag missing or unrenderable geometries by output kind; returned
+source results are retained even when some geometries cannot be drawn.
+GP submission requires confirmation and sends selected data to the configured
+Enterprise services; retention and permissions are deployment-dependent and
+not verified by the workspace. Do not
+use real records in a public demo.
+
+For later review integration, `window.__app['multi-input-workspace'].snapshot()`
+returns source IDs, versions, associations, counts and unverified lineage.
+`describe(id, version)` and `readRows(id, version)` return copies only for the
+current validated version, otherwise `null`. Rows and source descriptions can
+contain sensitive data; this in-page API is not an authorization boundary and
+does not establish output-to-row lineage.

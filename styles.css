@@ -269,3 +269,13 @@ main:has(#portal-layer-widget){container-type:size}
 }
 .tower-step-title{font-size:14px;margin:0}
 .tower-step-help{line-height:1.4;margin:0 0 6px}
+.multi-input-workspace{min-width:0;padding:var(--app-space);border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);overflow-wrap:anywhere}
+.multi-input-workspace summary{cursor:pointer;font-weight:600}
+.multi-input-workspace p{font-size:13px;line-height:1.4}
+.multi-input-sources{display:grid;gap:12px}
+.multi-input-sources section{padding:10px;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius)}
+.multi-input-workspace label{display:block;margin:6px 0;font-size:13px}
+.multi-input-workspace :is(input:not([type=checkbox]),select){box-sizing:border-box;display:block;width:100%;min-width:0;min-height:32px;padding:4px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
+.multi-input-workspace button{margin:4px 4px 4px 0;padding:6px 9px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-2);border:1px solid var(--calcite-color-border-1);border-radius:4px;cursor:pointer}
+.multi-input-workspace button:disabled{opacity:.5;cursor:not-allowed}
+.multi-input-workspace :is(button,input,select,summary):focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:2px}
