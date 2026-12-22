@@ -106,21 +106,25 @@ def run(page, base):
       !__esriMap.layers.some(layer => layer.title.startsWith('Multi-input '))""")
 
     def workflow(key):
-        control = page.locator(f'[data-workflow="{key}"]')
-        control.click()
+        control = page.locator(f'[data-workflow="{"setup" if key in ("sites", "calls") else key}"]')
+        if control.get_attribute('aria-expanded') != 'true':
+            control.click()
         expect(control).to_have_attribute('aria-expanded', 'true')
         panel = page.locator('#' + control.get_attribute('aria-controls'))
         expect(panel).to_be_visible()
-        return panel
+        return panel.locator(f'#workflow-{key}') if key in ('sites', 'calls') else panel
 
+    setup = page.locator('#workflow-setup')
+    expect(page.locator('[data-workflow=sites], [data-workflow=calls]')).to_have_count(0)
     for key, steps in (
         ('sites', ['1. Choose tower spreadsheet', '2. Select where the tower data is located',
-                   '3. Validate parameters', '4. Run tool']),
-        ('calls', ['1. Choose call spreadsheet', '2. Review and validate call parameters', '3. Run tool']),
+                   '3. Review tower parameters', '4. Run tool']),
+        ('calls', ['1. Choose call spreadsheet', '2. Review call parameters', '3. Run tool']),
     ):
         panel = workflow(key)
         expect(panel.locator(':scope > .tower-step > :is(h3, summary)')).to_have_text(steps)
         expect(panel.locator('input[type=file]')).to_have_count(1)
+    expect(setup.get_by_role('heading', level=2)).to_have_text(['1. Load towers', '2. Match calls'])
 
     map_panel = workflow('map')
     expect(map_panel.get_by_role('button', name='2D', exact=True)).to_have_attribute('aria-pressed', 'true')
@@ -170,7 +174,7 @@ def run(page, base):
     assert body.locator('figure img').evaluate('(image) => image.naturalWidth > 0')
     report.evaluate("frame => frame.contentWindow.dispatchEvent(new Event('afterprint'))")
     expect(report).to_have_count(0)
-    print('PASS: four workflow panels, retired entry points absent, map controls, timeline records and Print', flush=True)
+    print('PASS: consolidated Case setup, retired entry points absent, map controls, timeline records and Print', flush=True)
     timeline(0, 5)
 
     sector = show('sector-usage')
@@ -202,14 +206,18 @@ def run(page, base):
     links = show('links')
     assert not overlay()
     expect(links).to_contain_text('2 rows in range')
-    expect(links.locator('svg[role=group]')).to_have_attribute('aria-label', 'Undirected recorded association network')
-    assert links.locator('svg g[role=button] path').count() == 4  # two edges, no arrowheads
-    links.get_by_role('button', name='555-0101 — 555-0111, 1 record').press('Enter')
-    expect(links.get_by_role('button', name='Records for 555-0101 — 555-0111 (1)')).to_have_attribute('aria-pressed','true')
-    expect(links).to_contain_text('Records: 555-0101 — 555-0111')
+    expect(links.locator('svg[role=group]')).to_have_attribute('aria-label', 'Directed link network, from left to right')
+    expect(links.locator('calcite-checkbox, input[type=checkbox]')).to_have_count(0)
+    expect(links.locator('svg g[role=button] path')).to_have_count(6)  # two links, each with an arrowhead
+    expect(links.get_by_role('columnheader', name='From')).to_be_visible()
+    expect(links.get_by_role('columnheader', name='To')).to_be_visible()
+    expect(links.get_by_role('cell', name='Outgoing', exact=True)).to_be_visible()
+    links.get_by_role('button', name='555-0122 → 555-0101, 1 record').press('Enter')
+    expect(links.get_by_role('button', name='Records for 555-0122 → 555-0101 (1)')).to_have_attribute('aria-pressed','true')
+    expect(links.locator('#recorded-link-rows')).to_contain_text('Incoming')
     timeline(5, 5)
     expect(links).to_contain_text('1 row in range')
-    expect(links.get_by_text('Records: 555-0101 — 555-0111')).to_have_count(0)
+    expect(links.get_by_text('Records: 555-0122 → 555-0101')).to_have_count(0)
 
     timeline(0, 5)
     devices = show('device-comparison')
@@ -231,7 +239,7 @@ def run(page, base):
 
     # Replace the example through the regular CSV workflow. Nothing is sent
     # to a service. Leading zeroes and unmapped original fields are preserved.
-    page.locator('[data-workflow=calls]').click()
+    workflow('calls')
     upload = page.locator('#workflow-calls input[type=file]')
     csv = ('Cell ID,StartTime,Subscriber,Destination,Unmapped note\n'
            'LAB-A-N,2026-01-16T12:00:00Z,001,002,  original field  \n'
@@ -239,7 +247,7 @@ def run(page, base):
     upload.set_input_files({'name': 'fictional.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()})
     expect(devices.get_by_label('Subscriber A')).to_have_value('')
     expect(devices).not_to_contain_text('555-0101')
-    page.get_by_text('Validate parameters', exact=True).filter(visible=True).click()
+    page.get_by_text('Validate call inputs', exact=True).filter(visible=True).click()
     expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
     expect(page.locator('[data-call-direction]')).to_have_js_property('value', '')
     assert page.evaluate("""() => {
@@ -253,16 +261,8 @@ def run(page, base):
     expect(devices).to_contain_text('reported cell LAB-A-N')
     links = show('links')
     expect(links.locator('table')).to_have_count(0)
-    confirmation = links.get_by_role('checkbox', name='I confirm from provider documentation', exact=False)
-    expect(confirmation).not_to_be_checked()
-    expect(links).to_contain_text('Confirm both endpoints to see pairs.')
-    confirmation.press('Space')
-    expect(confirmation).to_be_checked()
-    expect(links).to_contain_text('1 pair · 2 rows in range')
-    expect(links.get_by_role('button', name='Records for 001 — 002 (2)')).to_be_visible()
-    confirmation.press('Space')
-    expect(confirmation).not_to_be_checked()
-    expect(links.locator('table')).to_have_count(0)
+    expect(links).to_contain_text('In Match calls, map Direction.')
+    expect(links.locator('calcite-checkbox, input[type=checkbox]')).to_have_count(0)
     sector = show('sector-usage')
     expect(sector).to_contain_text('0 mapped · 1 table only')
     expect(sector.get_by_label('Compare periods')).not_to_be_checked()
@@ -297,7 +297,7 @@ def run(page, base):
     }''')
     expect(sector).to_contain_text('1 mapped')
     assert overlay()['LAB-A-N'] == [2, 'solid', 'polygon']
-    page.locator('[data-workflow=sites]').click()
+    workflow('sites')
     page.locator('#workflow-sites input[type=file]').set_input_files({
         'name': 'fictional-towers.csv', 'mimeType': 'text/csv',
         'buffer': b'Cell ID,Longitude,Latitude,Azimuth\nLAB-A-N,-118,34,90\n',
@@ -343,9 +343,9 @@ def test_direction(page, show, workflow):
     dialog.get_by_role('button', name='Close', exact=True).click()
 
     calls = workflow('calls')
-    csv = ('Cell ID,StartTime,Subscriber,Destination,Provider status,Alternate flag\n'
-           'LAB-D,2026-01-18T12:00:00Z,001,002,  00mT  ,Incoming\n'
-           'LAB-D,2026-01-18T12:01:00Z,002,001,,007\n')
+    csv = ('Cell ID,StartTime,Subscriber,Destination,Provider status,Alternate flag,Other Endpoint\n'
+           'LAB-D,2026-01-18T12:00:00Z,001,001,  00mT  ,Incoming,003\n'
+           'LAB-D,2026-01-18T12:01:00Z,002,001,,007,004\n')
     calls.locator('input[type=file]').set_input_files({
         'name': 'fictional-direction.csv', 'mimeType': 'text/csv', 'buffer': csv.encode(),
     })
@@ -354,7 +354,9 @@ def test_direction(page, show, workflow):
     expect(direction).to_have_attribute('aria-description', re.compile('relative to the mapped subscriber phone'))
     expect(direction).to_have_js_property('value', 'Provider status')
     expect(direction).not_to_have_attribute('data-missing-parameter', '')
-    validate = calls.get_by_text('Validate parameters', exact=True)
+    validate = calls.get_by_text('Validate call inputs', exact=True)
+    expect(calls.get_by_text('Validate parameters', exact=True)).to_have_count(0)
+    expect(calls.get_by_text('Run call matching', exact=True)).to_have_count(0)
     validate.click()
     expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
     assert page.evaluate("""() => {
@@ -372,9 +374,7 @@ def test_direction(page, show, workflow):
     expect(sector.locator('#sector-source-records')).to_contain_text('Direction (source): 00mT')
     links = show('links')
     expect(links.locator('svg[role=group]')).to_have_count(0)
-    links.get_by_role('checkbox', name='I confirm from provider documentation', exact=False).press('Space')
-    expect(links.locator('svg[role=group]')).to_have_attribute('aria-label', 'Undirected recorded association network')
-    links.get_by_role('button', name='Records for 001 — 002 (2)').click()
+    expect(links).to_contain_text('Direction unavailable', ignore_case=True)
     expect(links.get_by_role('cell', name='00mT', exact=True)).to_be_visible()
 
     # Apply a fictional GP result. Only the client graphic gets the source
@@ -393,33 +393,59 @@ def test_direction(page, show, workflow):
         features.every(f=>!Object.hasOwn(f.attributes,'SourceDirection'));
     }""")
 
-    def remap(column):
-        direction.evaluate("""(el, value) => {
+    def remap(column, control=direction):
+        control.evaluate("""(el, value) => {
           el.value=value;
           el.dispatchEvent(new CustomEvent('calciteSelectChange',{bubbles:true}));
         }""", column)
 
     remap('Alternate flag')
-    expect(page.locator('#session-status')).to_contain_text('Select Validate parameters')
+    expect(page.locator('#session-status')).to_contain_text('Use the action in step 3')
     assert page.evaluate("""() => {
       const app=__app['cdr-workspace'], a=app.analysisSnapshot(), j=app.jobSnapshot();
       return !a.rows && !a.directionColumn && !a.originals && !j.rows && !j.callOptions && !j.sets.callSectors &&
         a.caseKey > testDirectionRevision[0] && j.revision > testDirectionRevision[1];
     }""")
     expect(links.get_by_text('00mT', exact=True)).to_have_count(0)
+    expect(links).to_contain_text('Check the current call inputs in Match calls step 3.')
     validate.click()
     expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
     assert page.evaluate("""() => {
       const a=__app['cdr-workspace'].analysisSnapshot();
       return a.directionColumn==='Alternate flag' && JSON.stringify(a.rows.map(r=>r.directionRaw))==='["Incoming","007"]';
     }""")
+    expect(links.locator('svg')).to_have_count(0)
+    expect(links.get_by_role('cell', name='Caller not established')).to_be_visible()
+    expect(links.get_by_role('cell', name='Incoming', exact=True)).to_be_visible()
+    expect(links.get_by_role('cell', name='007', exact=True)).to_be_visible()
+
+    destination = calls.locator('calcite-label').filter(has_text=re.compile('^Destination')).locator('calcite-select')
+    subscriber = calls.locator('calcite-label').filter(has_text=re.compile('^Subscriber')).locator('calcite-select')
+    remap('Other Endpoint', destination)
+    expect(links.locator('table')).to_have_count(0)
+    validate.click()
+    expect(links.get_by_role('button', name='Records for 003 → 001 (1)')).to_be_visible()
+    expect(links.locator('svg g[role=button]')).to_have_count(1)
+    expect(links.get_by_role('cell', name='007', exact=True)).to_be_visible()
+    links.get_by_role('button', name='Records for 003 → 001 (1)').click()
+    expect(links.locator('#recorded-link-rows')).to_contain_text('Incoming')
+    remap('', subscriber)
+    remap('', destination)
+    expect(links).to_contain_text('In Match calls, map Subscriber, Destination.')
+    expect(links.locator('table')).to_have_count(0)
+    remap('Subscriber', subscriber)
+    expect(links).to_contain_text('In Match calls, map Destination.')
+    validate.click()
+    expect(links.locator('table')).to_have_count(0)
+    remap('Destination', destination)
     remap('')
+    expect(links).to_contain_text('In Match calls, map Direction.')
     validate.click()
     expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
     show('records')
     expect(page.get_by_role('columnheader', name='Direction (source)')).to_have_count(0)
     assert page.evaluate("__app['cdr-workspace'].analysisSnapshot().rows.every(row=>!Object.hasOwn(row,'directionRaw'))")
-    print('PASS: optional Direction mapping, saved profile, raw values, undirected records and revalidation', flush=True)
+    print('PASS: optional Direction mapping, saved profile, raw values, supported flows and revalidation', flush=True)
 
 
 if __name__ == '__main__':

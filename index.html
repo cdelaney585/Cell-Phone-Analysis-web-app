@@ -17,8 +17,7 @@
 <p id="startup-status" role="status">Loading the map and workspace…</p>
 <div id="workspace" hidden>
 <nav id="workflow-rail" aria-label="Case workflows" hidden>
-  <button type="button" data-workflow="sites" aria-controls="workflow-sites" aria-expanded="true"><calcite-icon icon="upload" scale="s" aria-hidden="true"></calcite-icon><span>Load towers</span></button>
-  <button type="button" data-workflow="calls" aria-controls="workflow-calls" aria-expanded="false"><calcite-icon icon="table" scale="s" aria-hidden="true"></calcite-icon><span>Match calls</span></button>
+  <button type="button" data-workflow="setup" aria-controls="workflow-setup" aria-expanded="false"><calcite-icon icon="upload" scale="s" aria-hidden="true"></calcite-icon><span>Case setup</span></button>
   <button type="button" data-workflow="map" aria-controls="workflow-layers" aria-expanded="false"><calcite-icon icon="layers" scale="s" aria-hidden="true"></calcite-icon><span>Map</span></button>
   <button type="button" data-workflow="explore" aria-controls="workflow-explore" aria-expanded="false"><calcite-icon icon="print" scale="s" aria-hidden="true"></calcite-icon><span>Print</span></button>
 </nav>
@@ -26,6 +25,22 @@
   <calcite-action-bar hidden></calcite-action-bar>
   <calcite-panel heading="Case workflow">
     <div class="panel-body"></div>
+    <template id="case-setup-template">
+      <div id="workflow-setup" hidden>
+        <div class="case-setup-intro">
+          <p>Load towers for this case, then match the calls. Each action runs separately.</p>
+          <button type="button" class="case-setup-jump" data-jump="calls" aria-controls="workflow-calls">Jump to Match calls</button>
+        </div>
+        <section class="case-setup-step" data-step="sites" aria-labelledby="case-setup-sites-heading">
+          <h2 id="case-setup-sites-heading" tabindex="-1">1. Load towers</h2>
+        </section>
+        <section class="case-setup-step" data-step="calls" aria-labelledby="case-setup-calls-heading">
+          <h2 id="case-setup-calls-heading" tabindex="-1">2. Match calls</h2>
+          <p id="case-setup-readiness" class="case-setup-readiness" role="status"></p>
+          <button type="button" class="case-setup-jump" data-jump="sites" aria-controls="workflow-sites">Back to Load towers</button>
+        </section>
+      </div>
+    </template>
     <section id="workflow-layers" class="panel-body" aria-label="Map controls" hidden>
       <fieldset class="map-view-controls">
         <legend>Map view</legend>

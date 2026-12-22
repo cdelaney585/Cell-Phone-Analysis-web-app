@@ -1,4 +1,4 @@
-import { additionalIdTypes, callOptionParameters, optionalCallFields } from './call-options.js';
+import { additionalIdTypes, callOptionParameters, hasTimingAdvanceFields, optionalCallFields } from './call-options.js';
 
 export const DEFAULT_OUTPUT_WKID = 3857;
 
@@ -10,9 +10,16 @@ export const jobs = Object.freeze({
   time:{url:'time3dTaskUrl', name:'Feature To 3D By Time', outputs:['out_feature_class']}
 });
 
+export function validateCallRows(rows, {worksheet}={}) {
+  if(!rows?.length)throw Error('Choose a call spreadsheet with at least one record.');
+  for(const [i,r] of rows.entries()){
+    if(!Number.isFinite(r.ts)||!r.cell||!r.sub||[r.cell,r.sub,r.dest||''].some(v=>v.length>255))
+      throw Error(`${worksheet ? `Worksheet ${worksheet}` : 'CSV'} row ${r.row??i+2}: Supply a valid timestamp, cell ID, and subscriber ID. Limit cell, subscriber, and destination values to 255 characters each.`);
+  }
+}
+
 export function makeCallParameters(rows, sets, options={}) {
-  if (!rows?.length) throw Error('Validate the call CSV first.');
-  if (rows.some(r=>!Number.isFinite(r.ts)||!r.cell||!r.sub||[r.cell,r.sub,r.dest||''].some(v=>v.length>255))) throw Error('Each call row needs a valid timestamp, cell ID, and subscriber ID. Limit cell, subscriber, and destination values to 255 characters each.');
+  validateCallRows(rows,options);
   const field=(name,type,length)=>({name,alias:name,type,...(length?{length}:{})});
   const fields=[field('OBJECTID','esriFieldTypeOID'),field('SyntheticID','esriFieldTypeString',255),field('Subscriber','esriFieldTypeString',255),field('EventTime','esriFieldTypeDate',8)];
   const hasDestination=options.hasDestination??rows.some(r=>r.dest);
@@ -53,11 +60,13 @@ export function makeDerivedParameters(kind, sets) {
   return {in_features:calls,date_field:date,group_field:group,error_on_duplicate_timestamps:false};
 }
 
+export const timingAdvanceOutput = 'out_timing_advance_bands';
+
 export function jobOutputNames(kind, parameters) {
   const keys=[...jobs[kind].outputs];
   if(kind==='calls'){
     if(parameters.location_x_field&&parameters.location_y_field)keys.push('out_call_points');
-    if(parameters.start_timing_distance_field||parameters.end_timing_distance_field)keys.push('out_timing_advance_bands');
+    if(hasTimingAdvanceFields(parameters))keys.push(timingAdvanceOutput);
   }
   return keys;
 }
@@ -65,20 +74,46 @@ export function jobOutputNames(kind, parameters) {
 export const optionalOutputDiagnostic=Symbol('optional output diagnostic');
 export const callOptionalOutputLabels=Object.freeze({
   out_call_points:'provider-estimated call locations',
-  out_timing_advance_bands:'timing advance bands'
+  [timingAdvanceOutput]:'timing advance bands'
 });
 
+const isEmptyTimingPolygon = geometry=>Array.isArray(geometry?.rings)&&!geometry.rings.length&&!geometry.curveRings?.length;
+
+function isTimingBandFeature(row) {
+  // The workspace skips features with no geometry. Reject malformed geometry before rendering.
+  if(!row||typeof row!=='object')return false;
+  if(row.geometry==null)return true;
+  const {rings,curveRings}=row.geometry;
+  // The Maps SDK also recognizes Esri JSON curveRings; do not flatten the server's arcs.
+  if(Array.isArray(curveRings)&&curveRings.length)return curveRings.every(ring=>Array.isArray(ring)&&ring.length>1);
+  return Array.isArray(rings)&&rings.length>0&&rings.every(ring=>
+    Array.isArray(ring)&&ring.length>=4&&ring.every(vertex=>
+      Array.isArray(vertex)&&Number.isFinite(vertex[0])&&Number.isFinite(vertex[1])));
+}
+
 export async function readJobResults(kind,task,job,request,results={},outputs=jobs[kind].outputs) {
+  // A call job with no mapped TA fields does not request that optional endpoint.
+  // Reserve null for this expected state; requested but unavailable outputs are failures.
+  if(kind==='calls'&&!outputs.includes(timingAdvanceOutput)&&!Object.hasOwn(results,timingAdvanceOutput))results[timingAdvanceOutput]=null;
   const keys=outputs.filter(key=>!Object.hasOwn(results,key));
   const responses=await Promise.allSettled(keys.map(async key=>{
     const {data}=await request(`${task}/jobs/${encodeURIComponent(job.jobId)}/results/${encodeURIComponent(key)}`,{
       query:{f:'json',...(kind==='time'?{returnZ:true}:{})},responseType:'json',authMode:'auto'
     });
     if(data?.error)throw data.error;
-    const f=data?.value;
+    let f=data?.value;
+    if(key===timingAdvanceOutput&&f==null){
+      throw Error(Object.hasOwn(data??{},'value')?'ArcGIS returned a null timing advance result although timing advance fields were mapped.':'ArcGIS did not include a timing advance result value although timing advance fields were mapped.');
+    }
     if(f?.exceededTransferLimit)throw Error('ArcGIS exceeded the feature transfer limit. The app did not add the incomplete output.');
     if(!Array.isArray(f?.features))throw Error('ArcGIS did not return an inline feature set.');
     if(f.features.length&&!f.spatialReference)throw Error('ArcGIS returned features without a spatial reference.');
+    // Empty polygon JSON is valid, but the workspace would count it as a map graphic.
+    if(key===timingAdvanceOutput&&f.features.some(row=>isEmptyTimingPolygon(row?.geometry))){
+      f={...f,features:f.features.map(row=>isEmptyTimingPolygon(row?.geometry)?{...row,geometry:null}:row)};
+    }
+    if(key===timingAdvanceOutput&&((f.geometryType&&f.geometryType!=='esriGeometryPolygon')||!f.features.every(isTimingBandFeature)))
+      throw Error('ArcGIS returned timing advance bands with unsupported polygon geometry.');
     if(kind==='time'&&f.features.length){
       // Some GP result serializers omit geometry Z even when returnZ is requested.
       // This task also returns the computed height in its ZVALUE field.

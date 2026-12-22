@@ -1,0 +1,26 @@
+Local-only XLSX assets (unmodified upstream files, pinned by SHA-256)
+
+sheetjs-0.20.3.mjs: SheetJS Community Edition, Apache-2.0.
+Upstream release: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+Release archive SHA-256: 8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8
+Asset is package/xlsx.mjs; byte-for-byte matched against the official versioned
+asset https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs.
+Asset SHA-256: 1a0fb062ee9781b13f6687371b202aaefc53b6ce55b530c027e01f9c087b77db
+License: LICENSE-sheetjs.txt (upstream package/dist/LICENSE).
+No independently signed reference checksum was found for this SheetJS release;
+the recorded hashes pin the two matching official retrieval paths, not a signature.
+Use the official SheetJS release, not the older npm registry xlsx build.
+
+zipjs-2.28.0.mjs: @zip.js/zip.js, BSD-3-Clause.
+Pinned manifest: https://registry.npmjs.org/@zip.js/zip.js/2.28.0
+Release: https://registry.npmjs.org/@zip.js/zip.js/-/zip.js-2.28.0.tgz
+Release archive verified against npm dist.integrity:
+sha512-yqKlftN+fOTLFoxJSHQaJ5PuZSq24insaQQOStErUUHvmkeNnCdHQVYWppfch9HHCFIOjmim8E16O6uMuuqKkw==
+Asset is package/index-native.min.js (native streams variant, no WASM asset).
+Asset SHA-256: b2d3c6f7e5986fa226ebf72e09672c5787b8ad74b9897d2ed5c85c75e21e6afd
+License: LICENSE-zipjs.txt (upstream package/LICENSE).
+
+zip.js validates the archive and streams bounded parts before SheetJS sees
+any data. The adapter disables ZIP workers and passes only local worksheet
+parts to SheetJS with formulas, styles rendering, HTML and VBA extraction off.
+Do not switch to a remote CDN load or drop the archive preflight.

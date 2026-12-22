@@ -19,7 +19,7 @@ analyses use the active call source.
 
 | Workflow | Current app evidence | Gap or decision to validate |
 | --- | --- | --- |
-| Receive authorized records and tower inventories; preserve originals and source context | The browser accepts user-selected CSV files; [README](../README.md#run-the-tools) describes expected inputs. | No documented evidence inventory, immutable original, authority record, or durable chain of custody. File selection alone is not evidence preservation. |
+| Receive authorized records and tower inventories; preserve originals and source context | The browser accepts user-selected CSV files and explicitly selected XLSX worksheets; [README](../README.md#run-the-tools) describes expected inputs. | No documented evidence inventory, immutable original, authority record, or durable chain of custody. File selection alone is not evidence preservation. |
 | Normalize carrier-specific headers, identifiers, times, coordinates, and units | [Field mappings](../modules/field-mappings.js), [time handling](../modules/display-time.js), and [tower validation](../modules/cdr-tower-import-coverage.js) support reviewable mappings and selected assumptions. | Profile suggestions are not carrier validation; packed IDs, split dates, datum conversion, and dated inventory joins require preparation outside the app. Preserve and expose normalization decisions. |
 | Associate events with site/sector data and review exceptions | [GP workflow](../modules/gp-workflow.js) submits normalized input and retrieves outputs; [follow-up jobs](../modules/pages-derived-jobs.js) point users to unmatched records. | A defensible review needs row-level source lineage, explicit reason categories, and reconciliation against the original input; validate service contracts first. |
 | Examine events and contextual layers over time | [README: map views](../README.md#map-views-and-layers), [charts](../modules/cdr-charts.js), and [timeline](../modules/scene-timeline.js) describe 2D/3D views, playback, charts, and reference layers. | Temporal order and visual coincidence must not imply a continuous route, co-location, identity, or precision. Multi-device correlation remains a hypothesis, not a confirmed current feature. |
@@ -145,6 +145,32 @@ Esri documentation describes workflows, not independent proof that a particular 
 - **Scope:** separately assess call-link semantics, source/destination interpretation, and tower-dump intersection; identify the source records, consent or legal authority, privacy impact on unrelated people, minimization, access, retention, analyst review and service requirements. Do not equate repeated identifiers or calls with identity or a relationship.
 - **Acceptance:** discovery yields a go/no-go decision for each workflow, a documented evidence and privacy model, synthetic examples with known misleading matches, and testable proposed boundaries; it does not authorize implementation or ingestion of actual tower dumps.
 - **Dependencies:** P0-2, P0-5 and agency/legal stakeholder review. **Validation:** walk through synthetic incomplete, repeated and ambiguous identifiers with an analyst and privacy reviewer; independently verify any proposed service contract.
+
+## Case setup and import additions
+
+Client implementation and validation status are noted below. Keep one active tower inventory and one active call source throughout; a shared pane or physical file does not imply multi-source analysis.
+
+### P0-6: Diagnose and fix conditional timing advance (TA) output
+
+**Built in the client; Enterprise validation pending.** The client handles optional start/end mappings, explicit source units, conditional retrieval, and distinct not-requested, empty, unmappable, and failed states. Unit tests and mocked browser jobs do not certify the deployed task’s accepted units, endpoint combinations, band geometry, or counts.
+
+- **Scope and dependencies:** Trace mapped start/end TA values through normalization (including units), GP request and result handling, and layer display. Confirm the GP contract before changing it; use controlled fixtures or mocks for regression coverage.
+- **Acceptance:** Valid mapped values produce the expected modeled bands when supported. No mapped TA fields means a `null` TA result is expected, not an error; ordinary call matching still succeeds. Test start-only and end-only mappings against the contract, plus both fields, blank/invalid values, and missing output despite valid input. Never fabricate bands or conflate an unexpected missing result with unmapped TA.
+
+### P1-4: Consolidate Load towers and Match calls in Case setup
+
+- **Built and covered offline:** Case setup shows ordered Load towers and Match calls steps, keyboard jumps and inventory readiness. Switching panes retains selections and mappings. One-click execution and the single-source scope are unchanged.
+- **Pending:** Analyst review and deployed Enterprise workflow validation.
+
+### P1-5: Support explicit tower and call roles from one table
+
+- **Built and covered offline:** Explicit opt-in reuses one CSV table or one confirmed XLSX worksheet in both roles, with separate mappings. Every row must carry both kinds of data; no automatic inference, splitting, or merging.
+- **Behavior:** Identical normalized tower definitions collapse; conflicts block validation; call rows are not deduplicated. A separate call source survives tower source changes. Durable lineage remains P0-2 work.
+
+### P1-6: Add worksheet-aware XLSX import
+
+- **Built and covered offline:** Both file controls accept XLSX, with a required explicit worksheet selection and preview. Cancellation, supersession and session clear are tested. The selected worksheet name, original values and physical worksheet row numbers remain available in memory.
+- **Limits:** See [Spreadsheet selection and reuse](../README.md#spreadsheet-selection-and-reuse) for date system, identifier, formula and size policies. The client rejects formula cells even when the cache is populated; it does not evaluate or infer missing values. Production deployment and representative authorized workbook validation are pending.
 
 ## Features to reconsider
 

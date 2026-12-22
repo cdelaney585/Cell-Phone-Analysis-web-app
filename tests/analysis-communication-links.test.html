@@ -11,18 +11,22 @@ const result = document.querySelector('#test-result');
 const container = document.querySelector('#fixture');
 const assert = (test, label) => { if (!test) throw Error(label); };
 const eq = (actual, expected, label) => assert(JSON.stringify(actual) === JSON.stringify(expected), label);
-const row = (ts, direction, attrs = {}) => Object.freeze({ ts, sub: 'LAB-A', dest: 'LAB-B', direction, ...attrs });
+const row = (ts, direction, attrs = {}) => Object.freeze({ ts, sub: 'LAB-A', dest: 'LAB-B', directionRaw: direction, ...attrs });
 const rows = Object.freeze([
-  row(20, 'incoming', { counterparty: 'LAB-B', dest: 'LAB-A', row: 8 }),
+  row(20, ' Incoming ', { row: 8 }),
   row(20, 'OUTGOING', { row: 7 }), row(10, 'outgoing', { row: 6 }),
-  row(15, 'incoming', { dest: 'LAB-A' }), row(15), row(15, 'MO'),
+  row(15, 'incoming', { dest: '' }), row(15), row(15, 'MO'),
   row(0, 'outgoing'), row(21, 'outgoing'), row(11, 'outgoing', { dest: 'Unknown' }),
   row(NaN, 'incoming'), row(15, 'outgoing', { sub: 'LAB-A', dest: 'LAB-A' }),
-  row(18, 'incoming', { sub: 'LAB-B', counterparty: 'LAB-A', row: 7 })
+  row(18, 'incoming', { sub: 'LAB-B', dest: 'LAB-A', row: 7 })
 ]);
 const range = [10, 20];
 try {
-  const { counts, links } = analyzeCommunicationLinks(rows, range);
+  const options = { destinationIsOtherEndpoint: true };
+  const { counts, links } = analyzeCommunicationLinks(rows, range, options);
+  const calledNumber = analyzeCommunicationLinks([rows[0]], range);
+  eq(calledNumber.links.length, 0, 'A mapped called number does not identify an inbound caller');
+  eq(calledNumber.unresolved[0].reason, 'Caller not established', 'Explain unresolved inbound endpoint');
   eq(counts, { inRange: 9, linked: 5, unknownDirection: 2, missingEndpoint: 2, invalidTimestamp: 1 }, 'Range, omission and invalid timestamp counts');
   eq(links.map(({ from, to, count }) => [from, to, count]), [
     ['LAB-A', 'LAB-B', 3], ['LAB-A', 'LAB-A', 1], ['LAB-B', 'LAB-A', 1]
@@ -36,9 +40,11 @@ try {
   catch (error) { assert(error instanceof TypeError, 'Reject reversed range'); }
 
   const ui = createCommunicationLinksUI(container, { formatTime: ts => `T${ts}` });
-  const context = { rows, range, fictional: true };
+  const context = { rows, range, ...options };
   ui.update(context);
-  assert(container.textContent.includes('2 unknown direction'), 'Visible status includes omissions');
+  assert(container.textContent.includes('2 with direction unavailable'), 'Visible status includes omissions');
+  assert(container.textContent.includes('MO') && container.textContent.includes('OUTGOING'), 'Raw labels retain case and codes');
+  assert(!/ID\s*[12]/.test(container.textContent), 'Descriptive From and To headings');
   eq(container.querySelectorAll('svg [role="button"]').length, 3, 'Network controls exposed');
   const arrow = container.querySelector('svg [role="button"]');
   arrow.focus();
@@ -48,12 +54,13 @@ try {
   eq(container.querySelector('button').getAttribute('aria-pressed'), 'true', 'Graph and table selection agree');
   eq([...container.querySelectorAll('table')][1].tBodies[0].rows[0].cells[0].textContent, 'T10', 'Custom time format in record table');
   container.querySelector('button').click();
-  eq(container.querySelectorAll('table').length, 1, 'Table toggles the same drilldown');
+  eq(container.querySelectorAll('table').length, 2, 'Table toggles the same drilldown');
   ui.update({ ...context, range: [0, 0] });
-  eq(container.querySelector('tbody tr').cells[2].textContent, '1', 'Range update recomputes count');
-  ui.update({ ...context, fictional: false });
-  assert(!container.querySelector('table') && !container.textContent.includes('LAB-A'), 'Unknown or non-fictional provenance clears previous results');
-  ui.update({ ...context, rows: [row(11)] });
+  eq(container.querySelector('tbody tr').cells[3].textContent, '1', 'Range update recomputes count');
+  ui.update({ ...context, unavailable: 'In Match calls, map Direction.' });
+  assert(!container.querySelector('table') && !container.textContent.includes('LAB-A'), 'Configuration gate clears previous results');
+  ui.update({ ...context, rows: [row(11, '007')] });
+  assert(!container.querySelector('svg') && container.textContent.includes('007'), 'Unknown code stays visible without a guessed arrow');
   assert(container.textContent.includes('No directed links'), 'Existing row shape without direction has an explicit empty state');
 
   const many = Array.from({ length: 25 }, (_, i) => row(i, 'outgoing', { dest: `LAB-${i + 10}` }));

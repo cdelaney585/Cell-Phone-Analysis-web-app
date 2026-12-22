@@ -10,7 +10,7 @@ export async function install(id,{enterprise}) {
   const available=Boolean(enterprise?.available('sites'));
   const host=document.getElementById('workflow-sites');
   const workspace=window.__app['cdr-workspace'], view=window.__esriView;
-  let busy=false, sessionGeneration=0, clearedInput;
+  let busy=false, sessionGeneration=0;
   function make(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;}
   const options=host.querySelector('.tower-options');
   const settings=make('section',null,host);settings.className='enterprise-job tower-step';settings.dataset.towerWkid='';options.before(settings);
@@ -24,16 +24,20 @@ export async function install(id,{enterprise}) {
   settings.append(search);
   const pane=make('section',null,host);pane.className='enterprise-job tower-step';pane.dataset.job='sites';options.after(pane);
   make('h3','4. Run tool',pane).className='tower-step-title';
-  const prerequisite=available?'Complete steps 2 and 3 before running the tower tool.':'The tower tool is not configured for this deployment. You can still validate parameters and copy the tool inputs.';
+  const action=available?'Run tower job':'Validate tower inputs';
+  const prerequisite=available?'Choose a tower spreadsheet, set the output WKID, and review the tower parameters.':'The tower tool is not configured for this deployment. You can still validate and copy the tower inputs.';
+  if(available)make('p','Run tower job checks the current inputs and, if valid, sends the tower table to the configured ArcGIS Enterprise service.',pane).className='tower-step-help';
   const label=make('calcite-label','Projected output coordinate system (WKID)',settings);
   const wkid=make('calcite-input-number',null,label);wkid.min='1';wkid.step='1';wkid.placeholder=String(DEFAULT_OUTPUT_WKID);
   parameterHelp(wkid,'The ArcGIS ID of the projected coordinate system used for the tower job output. This does not change how the input longitude and latitude are read.');
   const outputWkid=()=>String(wkid.value??'').trim()===''?DEFAULT_OUTPUT_WKID:Number(wkid.value);
   const locationReady=()=>String(wkid.value??'').trim()!==''&&Number.isSafeInteger(outputWkid())&&outputWkid()>0;
+  const inputsChanged=()=>{
+    if(!busy){diagnostics.clear();status.textContent=prerequisite;}
+  };
   const invalidateParameters=()=>{
-    const coverage=window.__app['cdr-tower-import-coverage'];
-    if(coverage?.getInputs?.())coverage.invalidate();
-    status.textContent=prerequisite;
+    window.__app['cdr-tower-import-coverage']?.invalidate?.();
+    inputsChanged();
   };
   const refresh=make('calcite-button','Set WKID from map',settings);refresh.scale='s';refresh.appearance='outline';
   const suggestion=make('small',null,settings);suggestion.setAttribute('role','status');
@@ -45,29 +49,39 @@ export async function install(id,{enterprise}) {
     if(options.querySelector('[data-tower-column-form]'))options.open=true;
     suggestion.textContent=suggested.local?`Applied ${suggested.name} (${suggested.wkid}).`:`Applied ${suggested.name} (${suggested.wkid}). No single standard UTM zone fits this view. Zoom in and try again, or enter a WKID manually.`;
   };
-  wkid.addEventListener('calciteInputNumberInput',()=>{suggestion.textContent='';invalidateParameters();});
-  const run=make('calcite-button','Run tower job',pane);run.width='full';run.scale='s';run.disabled=!available;
-  const status=make('small',prerequisite,pane);status.setAttribute('role','status');
+  for(const event of ['calciteInputNumberInput','calciteInputNumberChange']){
+    wkid.addEventListener(event,()=>{suggestion.textContent='';invalidateParameters();});
+  }
+  const run=make('calcite-button',action,pane);run.width='full';run.scale='s';
+  const status=make('small',prerequisite,pane);status.setAttribute('role','status');status.tabIndex=-1;
   const diagnostics=jobErrorPanel(pane);
   const invalidator=e=>{
     if(!e.composedPath().some(x=>x.localName==='calcite-button'&&x.id==='clear-session'))return;
     sessionGeneration++;
-    clearedInput=window.__app['cdr-tower-import-coverage']?.getInputs?.();
     wkid.value='';suggestion.textContent='';
     diagnostics.clear();status.textContent=prerequisite;
   };
   run.addEventListener('click',async()=>{
-    if(busy||!available)return;
+    if(busy)return;
     if(!locationReady()){status.textContent='Complete step 2: set the output WKID from the map or enter it manually.';await wkid.setFocus?.();return;}
     const coverage=window.__app['cdr-tower-import-coverage'];
-    const input=coverage?.getInputs?.();
-    if(!input||input===clearedInput){status.textContent='Complete step 3: validate the tower parameters first.';if(options.querySelector('[data-tower-column-form]'))options.open=true;return;}
+    const {input,error}=coverage?.validate?.(available?'select Run tower job again':'validate again')??{error:'Complete step 1: choose a tower spreadsheet.'};
+    if(!input){
+      status.textContent=error;
+      if(options.querySelector('[data-tower-column-form]'))options.open=true;
+      status.focus();
+      return;
+    }
+    if(!available){
+      options.open=true;
+      status.textContent='Tower inputs validated. You can preview and copy them in step 3.';
+      return;
+    }
     const wkidValue=outputWkid();
     options.open=false;
     const generation=sessionGeneration, context={revision:workspace.jobSnapshot().revision};
-    context.unchanged=()=>pane.isConnected&&generation===sessionGeneration&&context.revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&wkidValue===outputWkid();
-    if(!confirm('Send the validated tower table to the configured ArcGIS Enterprise service?'))return;
-    await finish(onStatus=>enterprise.run(input,wkidValue,onStatus),context);
+    context.unchanged=()=>pane.isConnected&&generation===sessionGeneration&&context.revision===workspace.jobSnapshot().revision&&coverage===window.__app['cdr-tower-import-coverage']&&input===coverage.getInputs()&&locationReady()&&wkidValue===outputWkid();
+    await finish((onStatus,isCurrent)=>enterprise.run(input,wkidValue,onStatus,isCurrent),context);
   });
   async function finish(operation,context,retrying=false){
     if(busy)return;
@@ -78,7 +92,7 @@ export async function install(id,{enterprise}) {
     diagnostics.clear();busy=true;run.loading=true;run.disabled=true;wkid.disabled=true;refresh.disabled=true;diagnostics.busy(true);
     update(retrying?'Retrying result retrieval…':'Starting tower job…');
     const apply=async()=>{
-      const results=await operation(update);
+      const results=await operation(update,context.unchanged);
       if(!context.unchanged()){status.textContent='Case inputs changed during the job. Results were not applied.';return false;}
       const rendering=showJobOutput(workspace,'sites',results,update);
       context.revision=workspace.jobSnapshot().revision;
@@ -96,11 +110,11 @@ export async function install(id,{enterprise}) {
     }catch(error){
       recordSessionAction('ArcGIS jobs',`${tool}: operation failed`);
       if(error?.diagnostic){status.textContent=error.message;diagnostics.show(error,tool,context.unchanged()?retry=>finish(retry,context,true):null);}
-      else if(/^(Sign in to Portal|Enter an appropriate|Another ArcGIS job)/.test(error?.message||'')){status.textContent=error.message;}
+      else if(/^(Sign in to |Enter a WKID|Another ArcGIS job|Wait for the current ArcGIS job|Case inputs changed before (submission|result retrieval))/.test(error?.message||'')){status.textContent=error.message;}
       else{status.textContent='Could not apply the results to the workspace.';diagnostics.show(error,tool);}
     }finally{progress.finish(tool,status.textContent);busy=false;run.loading=false;run.disabled=false;wkid.disabled=false;refresh.disabled=false;diagnostics.busy(false);}
   }
   document.addEventListener('click',invalidator,true);
   m.onTeardown(()=>{settings.remove();pane.remove();document.removeEventListener('click',invalidator,true);});
-  m.setController({outputWkid,locationReady,requiresLocation:true});
+  m.setController({outputWkid,locationReady,inputsChanged});
 }

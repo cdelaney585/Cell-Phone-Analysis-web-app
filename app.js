@@ -100,14 +100,19 @@ async function enableEnterprise() {
       tool:jobs[kind].name,stage:'Result retrieval',jobId:job.jobId,status:'esriJobSucceeded',failed:outputNames,
       messages:failed.flatMap(([key,cause])=>{const lines=arcgisMessages(cause,redact);return [`${key}:`,...(lines.length?lines:['No readable response from ArcGIS. Check connectivity, CORS, or whether the result has expired.'])];})
     });
-    err.retry=status=>exclusive(async()=>{await requireSignIn();return retrieve(kind,job,redact,results,status,outputs);});
+    err.retry=(status,isCurrent)=>exclusive(async()=>{
+      await requireSignIn();
+      if(isCurrent&&!isCurrent())throw Error('Case inputs changed before result retrieval.');
+      return retrieve(kind,job,redact,results,status,outputs);
+    });
     if(optionalOnly)return {...results,[optionalOutputDiagnostic]:err};
     throw err;
   }
-  async function runJob(kind,parameters,onStatus) {
+  async function runJob(kind,parameters,onStatus,isCurrent) {
     if (!tasks[kind]) throw Error('This tool is unavailable on this deployment.');
     return exclusive(async()=>{
       await requireSignIn();
+      if(isCurrent&&!isCurrent())throw Error('Case inputs changed before submission. No job was submitted.');
       const redact=diagnosticRedactor(parameters),tool=jobs[kind].name;
       const outputs=jobOutputNames(kind,parameters);
       let job,lastStatus,latestMessages=[];
@@ -159,9 +164,9 @@ async function enableEnterprise() {
     portalUrl,isSignedIn:()=>signedIn,
     available:kind=>Boolean(tasks[kind]),
     runJob,
-    async run(input,wkid=DEFAULT_OUTPUT_WKID,onStatus) {
+    async run(input,wkid=DEFAULT_OUTPUT_WKID,onStatus,isCurrent) {
       if (!Number.isSafeInteger(wkid) || wkid<=0 || new SpatialReference({wkid}).isGeographic) throw Error('Enter a WKID for a projected coordinate system, such as 3857 for Web Mercator.');
-      return runJob('sites',{...input,out_coordinate_system:{wkid}},onStatus);
+      return runJob('sites',{...input,out_coordinate_system:{wkid}},onStatus,isCurrent);
     }
   };
 }

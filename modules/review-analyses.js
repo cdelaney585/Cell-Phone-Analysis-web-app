@@ -127,13 +127,7 @@ export async function install(id) {
   records.className = 'review-card';
   const linkScope = add(panes.links,'p');
   linkScope.className = 'review-note';
-  const association = add(panes.links,'div');
-  association.className = 'review-card';
-  const label = add(association,'calcite-label');
-  label.setAttribute('layout','inline');
-  const confirm = add(label,'calcite-checkbox');
-  label.append('I confirm from provider documentation that the mapped subscriber and destination are the two recorded endpoints.');
-  const links = createCommunicationLinksUI(panes.links,{ formatTime:formatDisplayTime, recordedPairs:true, embedded:true });
+  const links = createCommunicationLinksUI(panes.links,{ formatTime:formatDisplayTime, embedded:true });
   const devicePane = panes['device-comparison'];
   const deviceHelp = add(devicePane,'p');
   const deviceListeners = new Set();
@@ -165,13 +159,13 @@ export async function install(id) {
       list.start = page * pageSize + 1;
       for (const row of rows.slice(page*pageSize,(page+1)*pageSize)) {
         const item = add(list,'li');
-        add(item,'strong',`${state.fictional?'Example record':'CSV record'} ${row.row} · ${formatDisplayTime(row.ts)}`);
+        add(item,'strong',`${state.fictional?'Example record':state.worksheet?`Worksheet ${state.worksheet} row`:'CSV record'} ${row.row} · ${formatDisplayTime(row.ts)}`);
         add(item,'div',`Reported sector: ${row.cell} · Subscriber: ${row.sub} · Mapped destination: ${row.dest || '—'}`);
         if (state.directionColumn) add(item,'div',`Direction (source): ${row.directionRaw || '—'}`);
         const original = state.originals?.[row.row-2];
         if (original) {
           const details = add(item,'details');
-          add(details,'summary','Source CSV fields');
+          add(details,'summary',state.worksheet?'Source worksheet fields':'Source CSV fields');
           const fields = add(details,'dl');
           for (const [index,key] of state.headers.entries()) { add(fields,'dt',key); add(fields,'dd',original[index] || '—'); }
         }
@@ -221,14 +215,16 @@ export async function install(id) {
   });
 
   function updateLinks() {
-    const { selectedWindow:w, rows, fictional, hasDestination } = state;
-    association.hidden = fictional || !rows?.length || !hasDestination;
-    linkScope.textContent = !rows?.length ? 'Load the example or validate a call CSV.' : !fictional && !hasDestination ?
-      'Map a documented destination in Match calls and revalidate.' :
-      `${fictional ? 'Fictional example · ' : ''}${w ? `${formatDisplayTime(w.startMs)} – ${formatDisplayTime(w.endMs)} (inclusive)` : 'Select a timeline window.'}`;
-    links.update({rows, fictional, endpointsConfirmed:hasDestination && confirm.checked, range:w && [w.startMs,w.endMs], showConfirmationPrompt:!association.hidden});
+    const { selectedWindow:w, linkRows:rows, fictional, linkColumns, destinationIsOtherEndpoint } = state;
+    const missing = ['Subscriber', 'Destination', 'Direction'].filter((_,i)=>!linkColumns[i]);
+    const unavailable = missing.length ? `In Match calls, map ${missing.join(', ')}.` :
+      new Set(linkColumns).size !== 3 ? 'In Match calls, map Subscriber, Destination, and Direction to separate columns.' :
+      !rows?.length ? 'Check the current call inputs in Match calls step 3.' : !w ? 'Select a timeline window.' : '';
+    linkScope.hidden = !!unavailable;
+    linkScope.textContent = unavailable ? '' :
+      `${fictional ? 'Fictional example · ' : ''}${formatDisplayTime(w.startMs)} – ${formatDisplayTime(w.endMs)} (inclusive)`;
+    links.update({rows, range:w && [w.startMs,w.endMs], destinationIsOtherEndpoint, unavailable});
   }
-  confirm.addEventListener('calciteCheckboxChange',updateLinks);
   function sync(force=false) {
     const next = workspace.analysisSnapshot();
     const sourceChanged = state.caseKey !== next.caseKey || sourceRows !== next.rows;
@@ -240,7 +236,6 @@ export async function install(id) {
     if (sourceChanged) {
       sourceRows = state.rows;
       rowIndex = new Map((sourceRows ?? []).map(row=>[row.row,row]));
-      confirm.checked = false;
       links.update(); // Never carry a selected link across sources, even if IDs repeat.
     }
     if (!geometryIndex || sourceChanged || geometryChanged) {

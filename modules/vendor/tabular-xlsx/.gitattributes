@@ -1,0 +1,2 @@
+# Keep upstream asset bytes stable for the SHA-256 checks on all platforms.
+*.mjs -text

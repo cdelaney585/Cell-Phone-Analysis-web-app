@@ -1,6 +1,6 @@
 import { recordSessionAction } from './session-log.js';
 import { jobErrorPanel } from './job-diagnostics.js';
-import { beginGpProgress, showJobOutput } from './gp-progress.js';
+import { beginGpProgress, gpOperationActive, showJobOutput, timingAdvanceStatus } from './gp-progress.js';
 import { jobs, optionalOutputDiagnostic, makeCallParameters, makeDerivedParameters, callSectorLineInputs } from './gp-workflow.js';
 
 export function install(id,{enterprise}) {
@@ -9,7 +9,7 @@ export function install(id,{enterprise}) {
   const add=(parent,tag,message)=>{const el=document.createElement(tag);el.textContent=message;parent.append(el);return el;};
   const controls={};
   const specs=[
-    ['calls','Run call matching','Validate the call parameters in step 2 and run the tower job for the same case before matching calls.'],
+    ['calls','Run call matching','Choose a call spreadsheet and review the parameters in step 2. Run the tower job for the same case before matching calls.'],
     ['lines',null,'Runs automatically for sectors returned by call matching.'],
     ['tracks',null,'Runs automatically if call matching returns points.'],
     ['time',null,'Runs automatically if call matching returns points.']
@@ -26,30 +26,39 @@ export function install(id,{enterprise}) {
     const options=kind==='calls'?host.querySelector('[data-call-options]'):null;
     if(options){box.classList.add('tower-step');add(box,'h3','3. Run tool').className='tower-step-title';}
     if(kind==='time')host.querySelector('calcite-button')?.before(box);
-    const button=label?add(box,'calcite-button',label):null;
-    if(button){button.scale='s';button.width='full';button.appearance='outline';button.disabled=!available;}
-    const initial=available?prerequisite:kind==='calls'?'Call matching is not configured for this deployment. You can still validate the spreadsheet.':'This tool is not configured.';
-    const status=add(box,'small',initial);status.setAttribute('role','status');
+    const action=available?label:'Validate call inputs';
+    if(label&&available)add(box,'p','Run call matching checks the current inputs and sends valid call records, tower sites and sectors to the configured ArcGIS Enterprise service. Configured follow-up tools run on eligible matches.').className='tower-step-help';
+    const button=label?add(box,'calcite-button',action):null;
+    if(button){button.scale='s';button.width='full';button.appearance='outline';}
+    const initial=available?prerequisite:kind==='calls'?'Call matching is not configured for this deployment. You can still validate and review the spreadsheet locally.':'This tool is not configured.';
+    const status=add(box,'small',initial);status.setAttribute('role','status');status.tabIndex=-1;
     const diagnostics=jobErrorPanel(box);
-    controls[kind]={box,button,status,diagnostics,initial,available};
+    controls[kind]={box,button,status,diagnostics,available};
     if(!button)continue;
     button.onclick=async()=>{
-      if(button.loading||!available)return;
-      const before=workspace.jobSnapshot(), {sets}=before;
-      if(options?.querySelector('[data-missing-parameter]')){
-        options.open=true;
-        status.textContent='Fill in the required fields outlined in red, then validate the call CSV.';return;
+      if(button.loading||!box.isConnected)return;
+      if(gpOperationActive()){status.textContent='Another ArcGIS job is already running.';return;}
+      diagnostics.clear();
+      let validation;
+      try{validation=workspace.validateCallInputs(`select ${action} again`);}
+      catch{
+        status.textContent='Could not prepare the call records. Check the spreadsheet and step 2 mappings, then try again. No job was submitted.';
+        if(options)options.open=true;
+        status.focus();return;
       }
-      if(kind==='calls'&&(before.demo||!sets.sites?.features?.length||!sets.sector?.features?.length||!before.rows?.length)){
-        status.textContent=`Warning: ${prerequisite}`;return;
+      const {error,notice}=validation;
+      if(error){status.textContent=error;status.focus();return;}
+      if(!available){status.textContent=`${notice} Ready for local review. Nothing was submitted.`;return;}
+      const before=workspace.jobSnapshot(), {sets}=before;
+      if(before.demo||!before.towersReady||!sets.sites?.features?.length||!sets.sector?.features?.length){
+        status.textContent='Run the tower job for the same case before matching calls, then select Run call matching again.';return;
       }
       let params;
       try{params=makeCallParameters(before.rows,sets,before.callOptions);}
-      catch(error){status.textContent=`Warning: ${error.message}`;return;}
-      const followOns=kind==='calls'?['lines','tracks','time'].filter(k=>controls[k]?.available):[];
-      const followNote=(followOns.includes('lines')?' The app will send tower points for matched sectors only to Generate Sector Lines.':'')+(followOns.some(k=>k!=='lines')?` Matched call points will go to ${followOns.filter(k=>k!=='lines').map(k=>jobs[k].name).join(' and ')}.`:'');
-      if(!confirm(`${label} sends the validated call records, tower sites, and sectors to the configured ArcGIS Enterprise service.${followNote} Continue?`))return;
-      await finish(kind,update=>enterprise.runJob(kind,params,update),{revision:before.revision},'run',followOns);
+      catch(error){status.textContent=`Warning: ${error.message}`;if(options)options.open=true;return;}
+      const followOns=['lines','tracks','time'].filter(k=>controls[k]?.available);
+      const context={revision:before.revision};
+      await finish(kind,(update,unchanged)=>enterprise.runJob(kind,params,update,unchanged),context,'run',followOns);
     };
   }
 
@@ -88,7 +97,7 @@ export function install(id,{enterprise}) {
         if(k==='lines'?!callSectorLineInputs(sets).length:!sets.calls?.features?.length){
           controls[k].status.textContent=k==='lines'?'Skipped: no matched sectors with tower points.':'Skipped: no matched call points.';skipped.push(k);continue;
         }
-        const ok=await stage(k,update=>enterprise.runJob(k,makeDerivedParameters(k,sets),update),context,'run',[],progress);
+        const ok=await stage(k,(update,unchanged)=>enterprise.runJob(k,makeDerivedParameters(k,sets),update,()=>owner.box.isConnected&&unchanged()),context,'run',[],progress);
         recordSessionAction('ArcGIS jobs',`${jobs[k].name}: ${ok?'results applied':'results unavailable or incomplete'}`);
         if(!ok)incomplete.push(k);
       }
@@ -110,7 +119,7 @@ export function install(id,{enterprise}) {
     const update=message=>{status.textContent=message;progress.update(tool,message);};
     update(mode==='run'?'Starting job…':'Retrying result retrieval…');
     try{
-      const results=await operation(update);
+      const results=await operation(update,unchanged);
       if(!unchanged()){status.textContent='Case inputs changed during the job. Results were not applied.';return false;}
       let count,zoomed,sceneCount,sceneFailed,sceneReady;
       if(mode==='optional')workspace.applyOptionalCallOutputs(results);
@@ -128,9 +137,9 @@ export function install(id,{enterprise}) {
         kind==='calls'?`${n} matched call points. Check Records for unmatched calls in the current time range.`:`${n} output features added to the map.`;
       if(count&&kind!=='time')status.textContent+=zoomed?' Zoomed to results.':' Could not zoom automatically.';
       if(kind==='calls'&&mode!=='optional')status.textContent+=' Tower sites and Tower sectors are hidden. Open Map to show them again.';
-      if(kind==='calls'&&results.out_timing_advance_bands){
-        const bands=workspace.jobGeometryCount('bands');
-        status.textContent+=bands?` ${bands.toLocaleString()} timing advance ${bands===1?'band':'bands'} added to the map.`:' ArcGIS returned no mappable timing advance bands.';
+      if(kind==='calls'){
+        const timingStatus=timingAdvanceStatus(results,workspace);
+        if(timingStatus)status.textContent+=` ${timingStatus}`;
       }
       if(warning){
         status.textContent+=` ${warning.message}`;
@@ -139,7 +148,7 @@ export function install(id,{enterprise}) {
       return kind==='calls'||!!count&&!sceneFailed&&(kind!=='time'||sceneReady||!!sceneCount);
     }catch(error){
       if(error?.diagnostic){status.textContent=error.message;diagnostics.show(error,tool,unchanged()?retry=>finish(kind,retry,context,mode==='optional'?'optional':'retrieve',followOns):null);}
-      else if(/^(Another ArcGIS job|Sign in to Portal|This tool is|No matched call|Matched call points)/.test(error?.message||''))status.textContent=error.message;
+      else if(/^(Another ArcGIS job|Wait for the current ArcGIS job|Sign in to ArcGIS Enterprise|Case inputs changed before (submission|result retrieval)|This tool is|No matched call|Matched call points)/.test(error?.message||''))status.textContent=error.message;
       else{status.textContent='Could not apply the results to the workspace.';diagnostics.show(error,tool);}
       return false;
     }
