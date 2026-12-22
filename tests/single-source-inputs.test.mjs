@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { sourceSectorId } from '../modules/source-identifiers.js';
 import { parseInputDateTime } from '../modules/display-time.js';
 import { makeCallParameters } from '../modules/gp-workflow.js';
+import { detectMapping } from '../modules/field-mappings.js';
 
 test('shared sector ID builder rejects separator collisions but preserves combined IDs and leading zeroes', () => {
   for (const parts of [['A|B', 'C', 'D'], ['A', 'B|C', 'D'], ['A', 'B', 'C|D']]) {
@@ -31,4 +32,18 @@ test('call job input preserves duplicate records but uses distinct object IDs an
   })));
   assert.equal(params.in_site_features, outputs.sites);
   assert.equal(params.in_sector_features, outputs.sector);
+  assert.deepEqual(makeCallParameters([{...row, directionRaw:' 00mT '}, {...row, directionRaw:''}], outputs, {
+    directionColumn:'Fictional flag'
+  }), params); // Not a GP parameter, field definition, or row attribute.
+});
+
+test('optional direction header detection does not assume arbitrary provider fields', () => {
+  const state = {profiles:[], preferred:{}};
+  assert.equal(detectMapping('calls',['CallDirection'],state).fields.direction,'CallDirection');
+  assert.equal(detectMapping('calls',['Fictional Flag'],state).fields.direction,undefined);
+  state.profiles.push({id:'fictional',name:'Fictional',maps:{calls:{direction:['Fictional Flag','Direction']}}});
+  state.preferred.calls='fictional';
+  assert.equal(detectMapping('calls',['Direction','Fictional Flag'],state).fields.direction,'Fictional Flag');
+  state.profiles[0].maps.calls={}; // Older saved profile.
+  assert.equal(detectMapping('calls',['Direction'],state).fields.direction,undefined);
 });

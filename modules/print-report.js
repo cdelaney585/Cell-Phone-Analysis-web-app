@@ -30,7 +30,7 @@ const reportCss=`
   @media screen { body { max-width: 900px; margin: 16px auto; padding: 0 16px; } }
 `;
 
-export async function printCaseReport({imageUrl, attribution, fictional, zone, range, rows, title, productionDate, author, notes}) {
+export async function printCaseReport({imageUrl, attribution, fictional, zone, range, headers, rows, title, productionDate, author, notes}) {
   const frame=document.createElement('iframe');
   frame.title='Printable case review';
   frame.style.cssText='width:0;height:0;border:0;position:fixed';
@@ -76,9 +76,9 @@ export async function printCaseReport({imageUrl, attribution, fictional, zone, r
     else {
       const table=make('table',records);
       const cols=make('colgroup',table);
-      for(const width of [6,27,17,17,18,15])make('col',cols).style.width=`${width}%`;
+      for(const width of headers.length===7?[6,23,15,14,14,15,13]:[6,27,17,17,18,15])make('col',cols).style.width=`${width}%`;
       const head=make('tr',make('thead',table));
-      for(const label of ['#','Time','Sector','Subscriber','Destination','Status'])make('th',head,label).scope='col';
+      for(const label of headers)make('th',head,label).scope='col';
       const body=make('tbody',table);
       for(const row of rows){const tr=make('tr',body);for(const value of row)make('td',tr,value);}
     }

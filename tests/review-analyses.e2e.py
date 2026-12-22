@@ -4,6 +4,7 @@ Run with Playwright for Python and Chromium. Set CHROME_PATH to use a local
 Chrome executable instead of `python -m playwright install chromium`.
 """
 import os
+import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -240,6 +241,11 @@ def run(page, base):
     expect(devices).not_to_contain_text('555-0101')
     page.get_by_text('Validate parameters', exact=True).filter(visible=True).click()
     expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
+    expect(page.locator('[data-call-direction]')).to_have_js_property('value', '')
+    assert page.evaluate("""() => {
+      const s=__app['cdr-workspace'].analysisSnapshot();
+      return !s.directionColumn && s.rows.every(row => !Object.hasOwn(row,'directionRaw'));
+    }""")
     devices.get_by_label('Subscriber A').fill('001')
     devices.get_by_label('Subscriber B').fill('002')
     devices.get_by_role('button', name='Compare').click()
@@ -317,8 +323,103 @@ def run(page, base):
     page.keyboard.press('Escape')
     expect(page.locator('#panel-right')).to_be_hidden()
     expect(page.get_by_role('button', name='Compare devices (Device comparison)')).to_be_focused()
+    test_direction(page, show, workflow)
     assert not errors, errors
     print('PASS: fictional full-app review workflow, geometry guards, window and source lifecycle', flush=True)
+
+
+def test_direction(page, show, workflow):
+    show('settings')
+    page.get_by_role('button', name='CSV field mappings', exact=False).click()
+    dialog = page.get_by_role('dialog', name='CSV field mappings')
+    dialog.get_by_role('button', name='Duplicate profile').click()
+    dialog.get_by_label('Profile name').fill('Fictional direction profile')
+    dialog.get_by_role('button', name='Call matching', exact=True).click()
+    dialog.get_by_label('Direction (optional)', exact=True).fill('Provider status')
+    dialog.get_by_role('button', name='Save profile').click()
+    expect(dialog).to_contain_text('Profile saved.')
+    dialog.get_by_text('Default profiles for new uploads').click()
+    dialog.get_by_label('Call CSV profile').select_option(label='Fictional direction profile')
+    dialog.get_by_role('button', name='Close', exact=True).click()
+
+    calls = workflow('calls')
+    csv = ('Cell ID,StartTime,Subscriber,Destination,Provider status,Alternate flag\n'
+           'LAB-D,2026-01-18T12:00:00Z,001,002,  00mT  ,Incoming\n'
+           'LAB-D,2026-01-18T12:01:00Z,002,001,,007\n')
+    calls.locator('input[type=file]').set_input_files({
+        'name': 'fictional-direction.csv', 'mimeType': 'text/csv', 'buffer': csv.encode(),
+    })
+    direction = calls.locator('[data-call-direction]')
+    expect(direction.get_by_role('combobox')).to_have_accessible_name('Direction (optional)')
+    expect(direction).to_have_attribute('aria-description', re.compile('relative to the mapped subscriber phone'))
+    expect(direction).to_have_js_property('value', 'Provider status')
+    expect(direction).not_to_have_attribute('data-missing-parameter', '')
+    validate = calls.get_by_text('Validate parameters', exact=True)
+    validate.click()
+    expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
+    assert page.evaluate("""() => {
+      const app=__app['cdr-workspace'], a=app.analysisSnapshot(), j=app.jobSnapshot();
+      window.testDirectionRevision = [a.caseKey,j.revision];
+      return a.directionColumn==='Provider status' && j.callOptions.directionColumn===a.directionColumn &&
+        a.rows===j.rows && a.rows[0].directionRaw==='  00mT  ' && a.rows[1].directionRaw==='' &&
+        a.rows.every(row=>!Object.hasOwn(row,'direction') && !Object.hasOwn(row,'counterparty'));
+    }""")
+    show('records')
+    expect(page.get_by_role('columnheader', name='Direction (source)')).to_be_visible()
+    expect(page.get_by_role('cell', name='00mT', exact=True)).to_be_visible()
+    sector = show('sector-usage')
+    sector.locator('[aria-label="View 2 selected-window source records for sector LAB-D"]').click()
+    expect(sector.locator('#sector-source-records')).to_contain_text('Direction (source): 00mT')
+    links = show('links')
+    expect(links.locator('svg[role=group]')).to_have_count(0)
+    links.get_by_role('checkbox', name='I confirm from provider documentation', exact=False).press('Space')
+    expect(links.locator('svg[role=group]')).to_have_attribute('aria-label', 'Undirected recorded association network')
+    links.get_by_role('button', name='Records for 001 — 002 (2)').click()
+    expect(links.get_by_role('cell', name='00mT', exact=True)).to_be_visible()
+
+    # Apply a fictional GP result. Only the client graphic gets the source
+    # value, and the custom tower/sector record drilldown reads that value.
+    assert page.evaluate("""() => {
+      const app=__app['cdr-workspace'];
+      const geometry={rings:[[[-118,34],[-118,35],[-117,35],[-118,34]]]};
+      const features=app.analysisSnapshot().rows.map(({cell,sub,ts},i)=>({
+        geometry, attributes:{OBJECTID:i+1,UNIQUEID:cell,SUBSCRIBER:sub,STARTTIME:ts}
+      }));
+      const set=features=>({spatialReference:{wkid:4326},features});
+      app.applyJobResult('calls',{out_site_feature_class:set([]),out_sector_feature_class:set(features)});
+      const graphic=__esriLayers['Call sectors'].graphics.at(0);
+      const records=__app['cdr-local-workspace'].locationInfo(graphic,'sector').found;
+      return records[0].dir==='  00mT  ' && records[1].dir==='' &&
+        features.every(f=>!Object.hasOwn(f.attributes,'SourceDirection'));
+    }""")
+
+    def remap(column):
+        direction.evaluate("""(el, value) => {
+          el.value=value;
+          el.dispatchEvent(new CustomEvent('calciteSelectChange',{bubbles:true}));
+        }""", column)
+
+    remap('Alternate flag')
+    expect(page.locator('#session-status')).to_contain_text('Select Validate parameters')
+    assert page.evaluate("""() => {
+      const app=__app['cdr-workspace'], a=app.analysisSnapshot(), j=app.jobSnapshot();
+      return !a.rows && !a.directionColumn && !a.originals && !j.rows && !j.callOptions && !j.sets.callSectors &&
+        a.caseKey > testDirectionRevision[0] && j.revision > testDirectionRevision[1];
+    }""")
+    expect(links.get_by_text('00mT', exact=True)).to_have_count(0)
+    validate.click()
+    expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
+    assert page.evaluate("""() => {
+      const a=__app['cdr-workspace'].analysisSnapshot();
+      return a.directionColumn==='Alternate flag' && JSON.stringify(a.rows.map(r=>r.directionRaw))==='["Incoming","007"]';
+    }""")
+    remap('')
+    validate.click()
+    expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
+    show('records')
+    expect(page.get_by_role('columnheader', name='Direction (source)')).to_have_count(0)
+    assert page.evaluate("__app['cdr-workspace'].analysisSnapshot().rows.every(row=>!Object.hasOwn(row,'directionRaw'))")
+    print('PASS: optional Direction mapping, saved profile, raw values, undirected records and revalidation', flush=True)
 
 
 if __name__ == '__main__':

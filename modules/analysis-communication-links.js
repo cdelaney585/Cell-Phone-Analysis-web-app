@@ -146,10 +146,14 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
     recordPage = page;
     details.replaceChildren();
     if (!selected) return;
-    const body = table(details, `Records: ${selected.from} ${connector} ${selected.to}`, ['Start', 'Source row', 'Subscriber', recordedPairs ? 'Mapped endpoint' : 'Direction']);
+    const showRawDirection = recordedPairs && selected.records.some(row => row.directionRaw);
+    const headers = ['Start', 'Source row', 'Subscriber', recordedPairs ? 'Mapped endpoint' : 'Direction'];
+    if (showRawDirection) headers.push('Direction (source)');
+    const body = table(details, `Records: ${selected.from} ${connector} ${selected.to}`, headers);
     for (const row of selected.records.slice(page * pageSize, (page + 1) * pageSize)) {
       const tr = el(body, 'tr');
       for (const value of [formatTime(row.ts), Number.isInteger(row.row) ? row.row : '—', row.sub, recordedPairs ? row.dest : row.direction.trim().toLowerCase()]) cell(tr, value);
+      if (showRawDirection) cell(tr, row.directionRaw || '—');
     }
     return pager(details, 'records', page, selected.count, renderDetails);
   }

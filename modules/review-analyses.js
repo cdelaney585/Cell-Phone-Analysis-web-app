@@ -167,6 +167,7 @@ export async function install(id) {
         const item = add(list,'li');
         add(item,'strong',`${state.fictional?'Example record':'CSV record'} ${row.row} · ${formatDisplayTime(row.ts)}`);
         add(item,'div',`Reported sector: ${row.cell} · Subscriber: ${row.sub} · Mapped destination: ${row.dest || '—'}`);
+        if (state.directionColumn) add(item,'div',`Direction (source): ${row.directionRaw || '—'}`);
         const original = state.originals?.[row.row-2];
         if (original) {
           const details = add(item,'details');

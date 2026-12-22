@@ -17,6 +17,7 @@ export const mappingFields = {
     time:['Call start timestamp',['EventTime','StartTime','DateTime','Timestamp','UTC']],
     sub:['Subscriber',['SubscriberPhone','SubscriberID','Subscriber','Phone']],
     dest:['Destination',['DestinationPhone','Destination','CalledNumber']],
+    direction:['Direction (optional)',['Direction','Call Direction']],
     ...Object.fromEntries(optionalCallFields.map(([key,,label])=>[key,[label,({
       duration_field:['DurationSeconds','DurationSec','CallDurationSeconds'],end_time_field:['EndTime','EventEndTime'],
       location_x_field:['EstimatedX','EstimatedLongitude','LocationX'],location_y_field:['EstimatedY','EstimatedLatitude','LocationY'],

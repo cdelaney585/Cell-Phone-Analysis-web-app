@@ -60,6 +60,7 @@ export const fieldMeaning = {
   time:'The timestamp when the call or event started. Timestamps without an offset use the selected time zone.',
   sub:'The phone number or other identifier of the subscriber associated with the record.',
   dest:'The destination number or identifier recorded for the call.',
+  direction:'Incoming or outgoing relative to the mapped subscriber phone, as documented by the provider. Optional: leave unmapped if unknown. Values are displayed as recorded and are not sent to the matching service.',
   duration_field:'The elapsed length of the call in seconds.',
   end_time_field:'The timestamp when the call ended. Timestamps without an offset use the selected time zone.',
   location_x_field:'The provider’s estimated horizontal X coordinate (longitude or easting). Map both X and Y.',
