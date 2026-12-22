@@ -146,16 +146,23 @@ Esri documentation describes workflows, not independent proof that a particular 
 - **Acceptance:** discovery yields a go/no-go decision for each workflow, a documented evidence and privacy model, synthetic examples with known misleading matches, and testable proposed boundaries; it does not authorize implementation or ingestion of actual tower dumps.
 - **Dependencies:** P0-2, P0-5 and agency/legal stakeholder review. **Validation:** walk through synthetic incomplete, repeated and ambiguous identifiers with an analyst and privacy reviewer; independently verify any proposed service contract.
 
-## Case setup and import additions
+## Import, publishing, and fictional test-data additions
 
-Client implementation and validation status are noted below. Keep one active tower inventory and one active call source throughout; a shared pane or physical file does not imply multi-source analysis.
+Client implementation and validation status are noted below. The fictional CSV test-set specification is internal; the Save session proposal remains separate and unimplemented. Keep one active tower inventory and one active call source throughout; a shared pane or physical file does not imply multi-source analysis.
 
 ### P0-6: Diagnose and fix conditional timing advance (TA) output
 
 **Built in the client; Enterprise validation pending.** The client handles optional start/end mappings, explicit source units, conditional retrieval, and distinct not-requested, empty, unmappable, and failed states. Unit tests and mocked browser jobs do not certify the deployed task’s accepted units, endpoint combinations, band geometry, or counts.
 
-- **Scope and dependencies:** Trace mapped start/end TA values through normalization (including units), GP request and result handling, and layer display. Confirm the GP contract before changing it; use controlled fixtures or mocks for regression coverage.
+- **Scope and dependencies:** Trace mapped start/end TA values through normalization (including units), GP request and result handling, and layer display. Confirm the GP contract before changing it; use controlled fixtures or mocks for regression coverage (P0-7).
 - **Acceptance:** Valid mapped values produce the expected modeled bands when supported. No mapped TA fields means a `null` TA result is expected, not an error; ordinary call matching still succeeds. Test start-only and end-only mappings against the contract, plus both fields, blank/invalid values, and missing output despite valid input. Never fabricate bands or conflate an unexpected missing result with unmapped TA.
+
+### P0-7: Specify four paired fictional Naperville-area CSV test sets
+
+**Internal only.** The fixture specification below records expected checks; sample spreadsheets are not shipped or published, and live band-count expectations remain pending P0-6 server validation.
+
+- **Scope and dependencies:** Plan four tower/call CSV pairs (eight future files), one subscriber per pair. Use only reserved fictional NANP numbers (`630-555-0100` through `630-555-0199`) and invented sector IDs, coordinates, azimuths and footprints. Label the geometry schematic and make no claim that it represents actual towers, coverage, or device locations. Use the existing CSV schema and document direction from the focal subscriber's perspective: outbound means subscriber → other endpoint; inbound means other endpoint → subscriber. Include optional no-TA and valid-TA profiles, with separately documented invalid-value test variants as needed for P0-6.
+- **Acceptance:** Give each pair two inventory sectors and six call rows: three mirrored peer calls (one with each other subscriber, with consistent timestamp and opposite direction), two calls to distinct non-subscriber numbers unique to that set, and one call involving the same shared non-subscriber number in all four sets. Document per-set and aggregate checks: 8 sector rows, 24 call rows representing 18 distinct calls, 6 subscriber-to-subscriber links, 9 distinct external numbers, and 4 rows for the shared number. Each baseline pair expects 6 matched and 0 unmatched rows. The no-TA profile expects a null TA result (zero bands); give the valid-TA profile six eligible rows per pair and document the expected band count under the confirmed GP contract.
 
 ### P1-4: Consolidate Load towers and Match calls in Case setup
 
@@ -171,6 +178,11 @@ Client implementation and validation status are noted below. Keep one active tow
 
 - **Built and covered offline:** Both file controls accept XLSX, with a required explicit worksheet selection and preview. Cancellation, supersession and session clear are tested. The selected worksheet name, original values and physical worksheet row numbers remain available in memory.
 - **Limits:** See [Spreadsheet selection and reuse](../README.md#spreadsheet-selection-and-reuse) for date system, identifier, formula and size policies. The client rejects formula cells even when the cache is populated; it does not evaluate or infer missing values. Production deployment and representative authorized workbook validation are pending.
+
+### P1-1 UI proposal: Publish private output layers
+
+- **Scope and dependencies:** Rename **Save session** to **Publish private output layers**. Recommend placing it under clearly separate **Publish/Export** actions in the UI, distinct from **Print** and any future restorable session action. The label and placement proposal can be reviewed independently of workspace restoration; retain existing private publication semantics and P0-5 safeguards.
+- **Acceptance:** Users can find and distinguish the three actions, and the dialog and help make clear which layers are published privately and what is not saved or restorable. Verify the wording for partial publication and errors; no UI change is implemented by this roadmap entry.
 
 ## Features to reconsider
 
