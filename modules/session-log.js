@@ -12,7 +12,7 @@ export function recordSessionAction(area,action){
 
 const actionLabels=new Set([
   'Load towers','Match calls','Map','Print','Timeline','Charts','Records','Settings','2D','3D by time','Back to 2D map',
-  'Validate call inputs','Validate tower inputs','Run tower job','Run call matching','Save session','Publish private layers','Clear session',
+  'Validate call inputs','Validate tower inputs','Run tower job','Run call matching','Publish','Publish layers to Portal','Publish private layers','Clear session',
   'Print map & records','Previous','Next','Play','Pause','Full range','Zoom to results',
   'Browse portal layers','Add selected','Clear selection','Load more','Search','Zoom to','Remove','Reset transparency','View chart data',
   'Switch to light mode','Switch to dark mode','CSV field mappings','Close','Cancel','Copy error details','Retry result retrieval',
@@ -20,13 +20,13 @@ const actionLabels=new Set([
 ]);
 const scopes=Object.assign(Object.create(null),{
   'workflow-sites':'Towers','workflow-calls':'Call matching','workflow-layers':'Map','workflow-explore':'Report',
-  'panel-footer':'Timeline','panel-right':'Review / Settings','save-session-dialog':'Save session',
+  'panel-footer':'Timeline','panel-right':'Review / Settings','publish-dialog':'Publish','workflow-publish':'Publish',
   'csv-mapping-dialog':'CSV mapping profiles','analysis-map':'2D map','analysis-scene':'3D map',
   'workflow-rail':'Workflow','analysis-rail':'Analysis panels','portal-layer-browser':'Portal layers'
 });
 const fields=new Map([
   ['report-title','Report title'],['report-production-date','Production date'],['report-author','Report author'],['report-notes','Report notes'],
-  ['display-time-zone','Display time zone'],['show-call-labels','Show call labels'],['save-session-name','Session name'],['portal-layer-scope','Portal browse scope']
+  ['display-time-zone','Display time zone'],['show-call-labels','Show call labels'],['publish-folder-name','Portal folder name'],['portal-layer-scope','Portal browse scope']
 ]);
 export function captureSessionActions(){
   const area=path=>path.map(node=>scopes[node.id]).find(Boolean)||'Workspace';

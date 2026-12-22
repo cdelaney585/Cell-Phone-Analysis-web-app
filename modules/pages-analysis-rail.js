@@ -63,7 +63,7 @@ export function install(id,{enterprise}={}) {
       button.setAttribute('aria-expanded',String(active));
       section.hidden=!active;
       if(section.localName==='calcite-block')section.open=active;
-      if(active)workflowPanel.heading=button.textContent.trim();
+      if(active)workflowPanel.heading=section.dataset.heading??button.textContent.trim();
     }
     workflowPane.scrollTop=0;
     if(reveal&&matchMedia('(max-width: 650px)').matches)workflowPane.scrollIntoView({block:'nearest'});

@@ -183,7 +183,7 @@ async function start() {
   if(authConfigured){ try{enterprise=await enableEnterprise();}catch{ document.querySelector('#deployment-label').textContent='Fictional demo · Enterprise configuration unavailable';recordSessionAction('Portal','Enterprise configuration unavailable'); } }
   for (const id of modules) {
     const { install } = await import(`./modules/${id}.js`);
-    await install(id,{enterprise});
+    await install(id,{enterprise,authConfigured});
   }
   startup.hidden=true;
 }

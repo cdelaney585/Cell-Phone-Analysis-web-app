@@ -20,6 +20,7 @@
   <button type="button" data-workflow="setup" aria-controls="workflow-setup" aria-expanded="false"><calcite-icon icon="upload" scale="s" aria-hidden="true"></calcite-icon><span>Case setup</span></button>
   <button type="button" data-workflow="map" aria-controls="workflow-layers" aria-expanded="false"><calcite-icon icon="layers" scale="s" aria-hidden="true"></calcite-icon><span>Map</span></button>
   <button type="button" data-workflow="explore" aria-controls="workflow-explore" aria-expanded="false"><calcite-icon icon="print" scale="s" aria-hidden="true"></calcite-icon><span>Print</span></button>
+  <button type="button" data-workflow="publish" aria-controls="workflow-publish" aria-expanded="false" hidden><calcite-icon icon="upload" scale="s" aria-hidden="true"></calcite-icon><span>Publish</span></button>
 </nav>
 <aside id="panel-left" aria-label="Case workflow">
   <calcite-action-bar hidden></calcite-action-bar>
@@ -51,6 +52,11 @@
       <h3 class="map-layer-heading">2D map layers</h3>
       <p>Check layers to show them on the 2D map. Drag to change the drawing order. Open a layer’s <strong>More</strong> menu for <strong>Legend</strong>, <strong>Transparency</strong>, or <strong>Zoom to layer</strong>.</p>
       <arcgis-layer-list-next id="analysis-layer-list" visibility-appearance="checkbox" drag-enabled min-drag-enabled-items="2" show-filter min-filter-items="5" filter-placeholder="Filter layers" show-errors></arcgis-layer-list-next>
+    </section>
+    <section id="workflow-publish" class="panel-body" aria-label="Publish layers to Portal" data-heading="Publish layers to Portal" hidden>
+      <p>Publish generated analysis outputs as private hosted feature layers in a new folder in My Content. This does not save a restorable workspace.</p>
+      <calcite-button id="publish-layers" aria-haspopup="dialog" aria-describedby="publish-availability" disabled>Publish layers to Portal</calcite-button>
+      <p id="publish-availability" role="status"></p>
     </section>
   </calcite-panel>
 </aside>

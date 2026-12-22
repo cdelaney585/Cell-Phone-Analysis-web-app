@@ -25,7 +25,7 @@ export function prepareSession(sets,value){
       layers.push({...layer,title,name:title.replace(/[ -]+/g,'_')});
     }catch(error){fail(`${title}: ${error.message}`);}
   }
-  if(!layers.length)fail('Run the analysis to generate outputs before saving.');
+  if(!layers.length)fail('Run the analysis to generate outputs before publishing.');
   return {name,layers,skipped};
 }
 
@@ -114,11 +114,11 @@ export async function publishSession({sharingRest,username,orgId,call},plan,onSt
     onStatus('Checking folder and layer names…');
     const root=await call(user,{num:1});
     if(!Array.isArray(root?.folders))fail('Could not check your folders in My Content.');
-    if(root.folders.some(f=>f.title?.toLowerCase()===plan.name.toLowerCase()))fail('A folder with that name already exists. Choose a different session name.');
+    if(root.folders.some(f=>f.title?.toLowerCase()===plan.name.toLowerCase()))fail('A folder with that name already exists. Choose a different folder name.');
     stage='check service names';
     for(const layer of plan.layers){
       const available=await call(`${sharingRest}/portals/${encodeURIComponent(orgId||'self')}/isServiceNameAvailable`,{name:layer.name,type:'Feature Service'});
-      if(available?.available!==true)fail(`The service name ${layer.name} is unavailable or could not be verified. Choose a different session name.`);
+      if(available?.available!==true)fail(`The service name ${layer.name} is unavailable or could not be verified. Choose a different folder name.`);
     }
     stage='create folder';
     const folder=await call(`${user}/createFolder`,{title:plan.name},true);
@@ -142,7 +142,7 @@ export async function publishSession({sharingRest,username,orgId,call},plan,onSt
       if(updated?.success!==true)fail('ArcGIS did not confirm the item title update.');
       stage='verify item privacy and folder';
       const item=await call(`${sharingRest}/content/items/${current.itemId}`,{});
-      if(item?.access!=='private'||item.owner!==username||item.ownerFolder!==folderId||item.title!==layer.title)fail('Could not verify that the item is yours, private, and in the session folder with the expected title. No features were uploaded to this item.');
+      if(item?.access!=='private'||item.owner!==username||item.ownerFolder!==folderId||item.title!==layer.title)fail('Could not verify that the item is yours, private, and in the requested folder with the expected title. No features were uploaded to this item.');
       stage='define hosted layer';progress('defining layer…');
       const {fields,geometryType,extent,hasZ,hasM,spatialReference}=layer;
       const definition=await call(`${admin}/addToDefinition`,{addToDefinition:JSON.stringify({layers:[{
