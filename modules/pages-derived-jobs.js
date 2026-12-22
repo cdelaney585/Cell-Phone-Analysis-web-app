@@ -19,12 +19,10 @@ export function install(id,{enterprise}) {
     if(kind==='lines'&&!available)continue;
     if(kind!=='calls'&&!available&&!enterprise?.available('calls'))continue;
     const section=document.getElementById(`workflow-${kind}`);
-    const host=kind==='calls'?section:kind==='lines'?document.getElementById('workflow-layers'):section?.firstElementChild;
+    const host=kind==='calls'?section?.querySelector('#call-review'):kind==='lines'?document.getElementById('workflow-layers'):section?.firstElementChild;
     if(!host)throw Error(`Workflow section is unavailable for ${kind}.`);
     const box=add(host,'div','');box.className='enterprise-job';box.dataset.job=kind;
     if(kind==='lines')add(box,'h4','Call sector lines');
-    const options=kind==='calls'?host.querySelector('[data-call-options]'):null;
-    if(options){box.classList.add('tower-step');add(box,'h3','3. Run tool').className='tower-step-title';}
     if(kind==='time')host.querySelector('calcite-button')?.before(box);
     const action=available?label:'Validate call inputs';
     if(label&&available)add(box,'p','Run call matching checks the current inputs and sends valid call records, tower sites and sectors to the configured ArcGIS Enterprise service. Configured follow-up tools run on eligible matches.').className='tower-step-help';
@@ -33,7 +31,7 @@ export function install(id,{enterprise}) {
     const initial=available?prerequisite:kind==='calls'?'Call matching is not configured for this deployment. You can still validate and review the spreadsheet locally.':'This tool is not configured.';
     const status=add(box,'small',initial);status.setAttribute('role','status');status.tabIndex=-1;
     const diagnostics=jobErrorPanel(box);
-    controls[kind]={box,button,status,diagnostics,available};
+    controls[kind]={box,button,status,diagnostics,available,initial};
     if(!button)continue;
     button.onclick=async()=>{
       if(button.loading||!box.isConnected)return;
@@ -43,7 +41,6 @@ export function install(id,{enterprise}) {
       try{validation=workspace.validateCallInputs(`select ${action} again`);}
       catch{
         status.textContent='Could not prepare the call records. Check the spreadsheet and step 2 mappings, then try again. No job was submitted.';
-        if(options)options.open=true;
         status.focus();return;
       }
       const {error,notice}=validation;
@@ -55,7 +52,7 @@ export function install(id,{enterprise}) {
       }
       let params;
       try{params=makeCallParameters(before.rows,sets,before.callOptions);}
-      catch(error){status.textContent=`Warning: ${error.message}`;if(options)options.open=true;return;}
+      catch(error){status.textContent=`Warning: ${error.message}`;return;}
       const followOns=['lines','tracks','time'].filter(k=>controls[k]?.available);
       const context={revision:before.revision};
       await finish(kind,(update,unchanged)=>enterprise.runJob(kind,params,update,unchanged),context,'run',followOns);
@@ -154,5 +151,10 @@ export function install(id,{enterprise}) {
     }
   }
   m.onTeardown(()=>Object.values(controls).forEach(c=>c.box.remove()));
-  m.setController({});
+  m.setController({callSourceChanged(){
+    const call=controls.calls;
+    if(call.button.loading)return; // In-flight jobs still report their guarded outcome.
+    call.diagnostics.clear();
+    call.status.textContent=call.initial;
+  }});
 }

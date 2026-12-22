@@ -219,7 +219,7 @@ export async function install(id) {
     const missing = ['Subscriber', 'Destination', 'Direction'].filter((_,i)=>!linkColumns[i]);
     const unavailable = missing.length ? `In Match calls, map ${missing.join(', ')}.` :
       new Set(linkColumns).size !== 3 ? 'In Match calls, map Subscriber, Destination, and Direction to separate columns.' :
-      !rows?.length ? 'Check the current call inputs in Match calls step 3.' : !w ? 'Select a timeline window.' : '';
+      !rows?.length ? 'Check the current call inputs in Match calls step 2.' : !w ? 'Select a timeline window.' : '';
     linkScope.hidden = !!unavailable;
     linkScope.textContent = unavailable ? '' :
       `${fictional ? 'Fictional example · ' : ''}${formatDisplayTime(w.startMs)} – ${formatDisplayTime(w.endMs)} (inclusive)`;

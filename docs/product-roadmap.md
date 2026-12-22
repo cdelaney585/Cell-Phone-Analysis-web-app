@@ -166,7 +166,7 @@ Client implementation and validation status are noted below. The fictional CSV t
 
 ### P1-4: Consolidate Load towers and Match calls in Case setup
 
-- **Built and covered offline:** Case setup shows ordered Load towers and Match calls steps, keyboard jumps and inventory readiness. Switching panes retains selections and mappings. One-click execution and the single-source scope are unchanged.
+- **Built and covered offline:** Case setup shows progressive steps within Load towers and Match calls, keyboard disclosures and jumps, and inventory readiness. Each section combines review and execution in its final step; local call validation does not depend on Load towers. Switching panes retains selections and mappings. One-click execution and the single-source scope are unchanged.
 - **Pending:** Analyst review and deployed Enterprise workflow validation.
 
 ### P1-5: Support explicit tower and call roles from one table

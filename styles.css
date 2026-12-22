@@ -166,10 +166,13 @@ main:has(#portal-layer-widget){container-type:size}
 .call-chart-heading{font-size:14px;margin:4px 0 0}
 .call-chart-note{margin:0;color:var(--calcite-color-text-2);font-size:12px}
 #address-search{display:block;width:100%;min-width:0}
-.tower-options > summary{cursor:pointer;font-weight:600;padding-block:4px}
-.tower-options > summary:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
-.tower-options[open] > summary{margin-bottom:8px}
-.tower-options [data-tower-columns]:empty{display:none}
+.case-step-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:4px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:start;overflow-wrap:anywhere;cursor:pointer}
+.case-step-toggle::after{content:"";flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-inline-end:4px}
+.case-step-toggle[aria-expanded=true]::after{transform:rotate(225deg)}
+.case-step-toggle[aria-disabled=true]{cursor:default;color:var(--calcite-color-text-2)}
+.case-step-toggle:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
+.case-step-body:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:var(--app-space-tight);margin-block-start:var(--app-space-tight)}
+.case-step-prerequisite{margin:0;font-size:12px;line-height:1.4;color:var(--calcite-color-text-2)}
 [data-xlsx-worksheet-picker]{display:grid;gap:8px;min-inline-size:0;max-inline-size:100%;margin:0;box-sizing:border-box;padding:8px;border:1px solid var(--calcite-color-border-2);border-radius:4px;overflow-wrap:anywhere}
 [data-xlsx-worksheet-picker] label{display:grid;gap:4px;min-inline-size:0}
 [data-xlsx-worksheet-picker] :is(select,button){box-sizing:border-box;max-inline-size:100%;min-inline-size:0;min-height:32px;padding:4px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
@@ -262,7 +265,7 @@ main:has(#portal-layer-widget){container-type:size}
 
 .parameter-tooltip{position:fixed;inset:auto;margin:0;box-sizing:border-box;max-width:min(290px,calc(100vw - 16px));padding:7px 10px;border:1px solid var(--calcite-color-border-2,#536070);border-radius:4px;background:var(--calcite-color-foreground-1,#212b36);color:var(--calcite-color-text-1,#eee);font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;box-shadow:0 3px 10px #0004}
 
-/* Both steps stay mounted in the same scrollable pane. */
+/* Both Case setup sections stay mounted in the same scrollable pane. */
 #workflow-setup,.case-setup-step,.case-setup-intro{
   display:grid;gap:var(--app-space-tight);grid-template-columns:minmax(0,1fr);
   min-width:0;overflow-wrap:anywhere;

@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'http://case-setup-fixture.test'
 BOOT = '''<script>
 const fixture = window.fixture = {submissions: []};
+class SpatialReference {constructor({wkid}){this.isGeographic=wkid===4326;}}
 customElements.define('arcgis-map', class extends HTMLElement {
   viewOnReady(){this.view={goTo:async()=>{}};this.map={add(){},addMany(){}};}
 });
@@ -57,7 +58,8 @@ window.$arcgis={import:async names=>names.map(name=>{
   if(name.includes('jsonUtils'))return {fromJSON:g=>g};
   if(name.includes('reactiveUtils'))return {watch:()=>({remove(){}})};
   if(name.includes('labelPointOperator'))return {execute:()=>null};
-  if(name.includes('OAuthInfo')||name.includes('SpatialReference'))return class {};
+  if(name.includes('SpatialReference'))return SpatialReference;
+  if(name.includes('OAuthInfo'))return class {};
   if(name.includes('IdentityManager'))return identity;
   if(name.includes('geoprocessor'))return gp;
   if(name.endsWith('/request.js'))return request;
@@ -132,6 +134,47 @@ def run(browser):
         expect(step.locator('input[type=file]')).to_have_count(1)
         expect(step.locator('input[type=file]')).to_have_js_property('multiple', False)
 
+    def step(body):
+        return pane.locator(f'#{body}-toggle')
+
+    def state(body, expanded, locked=False):
+        expect(step(body)).to_have_attribute('aria-controls', body)
+        expect(step(body)).to_have_attribute('aria-expanded', 'true' if expanded else 'false')
+        if locked:
+            expect(step(body)).to_have_attribute('aria-disabled', 'true')
+            expect(step(body)).to_have_attribute('aria-describedby', f'{body}-prerequisite')
+            expect(pane.locator(f'#{body}-prerequisite')).to_be_visible()
+        else:
+            expect(step(body)).to_be_enabled()
+        content = expect(pane.locator(f'#{body}'))
+        if expanded:
+            content.to_be_visible()
+        else:
+            content.to_be_hidden()
+
+    expect(towers.get_by_role('heading', level=3)).to_have_text([
+        '1. Choose tower spreadsheet', '2. Select where the tower data is located',
+        '3. Review tower parameters and run'])
+    expect(calls.get_by_role('heading', level=3)).to_have_text([
+        '1. Choose call spreadsheet', '2. Review call parameters and run'])
+    state('tower-spreadsheet', True)
+    state('call-spreadsheet', True)
+    for body in ('tower-location', 'tower-review', 'call-review'):
+        state(body, False, locked=True)
+        step(body).press('Enter')
+        state(body, False, locked=True)
+    expect(pane.get_by_text('Validate parameters', exact=True)).to_have_count(0)
+
+    def fit(width):
+        page.set_viewport_size({'width': width, 'height': 800})
+        for selector in ('#panel-left', '#workflow-setup', '#workflow-sites', '#workflow-calls'):
+            assert page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth'), (width, selector)
+
+    def screenshot(name):
+        if os.environ.get('CASE_QA_DIR'):
+            page.screenshot(path=str(Path(os.environ['CASE_QA_DIR']) / f'{name}.png'), full_page=True)
+
+    screenshot('case-initial-1440')
     # Keyboard jumps move focus to the announced step, without running anything.
     jump = pane.get_by_role('button', name='Jump to Match calls')
     back = pane.get_by_role('button', name='Back to Load towers')
@@ -147,17 +190,66 @@ def run(browser):
     call_status = calls.locator('[data-job=calls] small[role=status]')
     expect(run_calls).to_have_count(1)
     expect(run_towers).to_have_count(1)
+    expect(towers.locator('#tower-review [data-tower-columns]')).to_have_count(1)
+    expect(towers.locator('#tower-review [data-job=sites]')).to_have_count(1)
+    expect(calls.locator('#call-review [data-call-columns]')).to_have_count(1)
+    expect(calls.locator('#call-review [data-job=calls]')).to_have_count(1)
+    expect(run_calls).to_be_hidden()
+    expect(run_towers).to_be_hidden()
     call_csv = 'Cell ID,StartTime,Subscriber,Direction\nLAB-001,2026-01-16T12:00:00Z,6305550100,Outgoing\n'
+    step('call-spreadsheet').focus()
     upload(calls, 'fictional-calls.csv', call_csv)
+    state('call-review', True)
+    expect(step('call-spreadsheet')).to_be_focused()
+    state('tower-location', False, locked=True)
     expect(calls.locator('[data-call-direction]')).to_have_js_property('value', 'Direction')
     run_calls.click()
     expect(call_status).to_contain_text('Run the tower job for the same case')
     submitted()
 
-    upload(towers, 'fictional-towers.csv', 'Cell ID,Longitude,Latitude,Azimuth,Beamwidth,Radius Meters\nLAB-001,-118,34,90,60,500\n')
+    tower_csv = 'Cell ID,Longitude,Latitude,Azimuth,Beamwidth,Radius Meters\nLAB-001,-118,34,90,60,500\n'
+    upload(towers, 'invalid.csv', 'Cell ID,Cell ID\nLAB-001,LAB-001\n')
+    expect(page.locator('#session-status')).to_contain_text('headers must be nonblank and unique')
+    state('tower-location', False, locked=True)
+    upload(towers, 'fictional-towers.csv', tower_csv)
     expect(towers.locator('[data-coverage-mapping]')).to_have_count(1)
+    state('tower-location', True)
+    state('tower-review', False, locked=True)
     wkid = towers.locator('[data-tower-wkid] calcite-input-number')
-    wkid.evaluate("el=>{el.value='32611';el.dispatchEvent(new Event('calciteInputNumberInput',{bubbles:true}));}")
+    wkid.evaluate("el=>{el.tabIndex=0;el.focus();}")
+
+    def set_wkid(value):
+        wkid.evaluate("(el,value)=>{el.value=value;el.dispatchEvent(new Event('calciteInputNumberInput',{bubbles:true}));}", value)
+
+    set_wkid('4326')
+    state('tower-review', False, locked=True)
+    expect(towers.locator('#tower-location [role=status]')).to_contain_text('Enter a projected WKID')
+    set_wkid('32611')
+    state('tower-review', True)
+    expect(wkid).to_be_focused()
+    step('tower-review').press('Space')
+    state('tower-review', False)
+    set_wkid('3857')
+    state('tower-review', False)  # Valid-to-valid edit respects manual collapse.
+    step('tower-review').press('Enter')
+    state('tower-review', True)
+    tower_status.focus()
+    set_wkid('')
+    state('tower-review', False, locked=True)
+    expect(step('tower-review')).to_be_focused()
+    towers.get_by_text('Set WKID from map', exact=True).click()
+    expect(wkid).to_have_js_property('value', '3857')
+    state('tower-review', True)
+    set_wkid('32611')
+    step('tower-spreadsheet').press('Space')
+    state('tower-spreadsheet', False)
+    state('tower-review', True)
+    step('tower-spreadsheet').press('Enter')
+    for width in (1440, 800, 320):
+        fit(width)
+    screenshot('case-expanded-320')
+    fit(1440)
+    screenshot('case-expanded-1440')
     # Changing this case during the authorization check must stop submission.
     page.evaluate('fixture.holdAuth=true')
     run_towers.click()
@@ -194,6 +286,8 @@ def run(browser):
         expect(pane).to_be_hidden()
     setup.click()
     assert page.evaluate('forms.every(el=>document.getElementById(el.id)===el)')
+    state('tower-review', True)
+    state('call-review', True)
     expect(wkid).to_have_js_property('value', '32611')
     expect(calls.locator('[data-call-direction]')).to_have_js_property('value', 'Direction')
     expect(readiness).to_contain_text('Tower inventory ready')
@@ -214,6 +308,8 @@ def run(browser):
     submitted('sites', 'sites', 'calls')
     page.get_by_text('Clear session', exact=True).click()
     expect(readiness).to_contain_text('No current tower inventory')
+    for body in ('tower-location', 'tower-review', 'call-review'):
+        state(body, False, locked=True)
 
     page.set_viewport_size({'width': 320, 'height': 640})
     jump.press('Enter')
@@ -227,6 +323,8 @@ def run(browser):
     page.goto(ORIGIN + '/?offline')
     expect(readiness).to_contain_text('No tower job or sign-in is needed')
     upload(calls, 'fictional-calls.csv', call_csv)
+    state('call-review', True)
+    state('tower-location', False, locked=True)
     calls.get_by_text('Validate call inputs', exact=True).click()
     expect(call_status).to_contain_text('Ready for local review. Nothing was submitted.')
     submitted()
@@ -263,17 +361,42 @@ def run(browser):
         expect(picker.get_by_role('button', name='Use this worksheet')).to_be_disabled()
         return picker
 
+    # Fresh workbook preview/cancel must not unlock either role.
+    page.goto(ORIGIN + '/?offline')
+    expect(readiness).to_contain_text('No tower job or sign-in is needed')
+    call_picker = choose_xlsx(calls)
+    call_picker.get_by_role('combobox').select_option(label='Calls only')
+    state('call-review', False, locked=True)
+    call_picker.get_by_role('button', name='Cancel').click()
+    expect(step('call-spreadsheet')).to_be_focused()
+    state('call-review', False, locked=True)
+
     tower_picker = choose_xlsx(towers)
+    state('tower-location', False, locked=True)
     expect(towers.locator('[data-tower-column-form]')).to_have_count(0)
     tower_picker.get_by_role('combobox').select_option(label='Combined')
     expect(tower_picker.locator('tbody th')).to_have_text(['2', '4'])
+    state('tower-location', False, locked=True)
     tower_picker.get_by_role('button', name='Use this worksheet').click()
     expect(towers).to_contain_text('fictional-case.XLSX / Combined · 2 source rows')
+    expect(step('tower-spreadsheet')).to_be_focused()
+    state('tower-location', True)
+    state('tower-review', False, locked=True)
+    state('call-review', False, locked=True)
     towers.get_by_label('Allow reuse of this spreadsheet for calls').check()
     calls.get_by_text('Use tower spreadsheet for calls', exact=True).click()
     expect(calls).to_contain_text('fictional-case.XLSX / Combined · 2 source rows · Reused from Load towers')
+    state('call-review', True)
     wkid.evaluate("el=>{el.value='32611';el.dispatchEvent(new Event('calciteInputNumberInput',{bubbles:true}));}")
     towers.get_by_text('Validate tower inputs', exact=True).click()
+    expect(towers).to_contain_text('Collapsed 1 identical tower definition')
+    tower_picker = choose_xlsx(towers)
+    tower_picker.get_by_role('combobox').select_option(label='Calls only')
+    tower_picker.get_by_role('button', name='Cancel').click()
+    state('tower-location', True)
+    state('tower-review', True)
+    state('call-review', True)
+    expect(wkid).to_have_js_property('value', '32611')
     expect(towers).to_contain_text('Collapsed 1 identical tower definition')
     validate = calls.get_by_text('Validate call inputs', exact=True)
     validate.click()
@@ -289,6 +412,16 @@ def run(browser):
     picker.get_by_role('button', name='Cancel').click()
     expect(calls).to_contain_text('Reused from Load towers')
     assert page.evaluate("__app['cdr-workspace'].analysisSnapshot().rows.length") == 2
+
+    call_status.focus()
+    towers.get_by_label('Allow reuse of this spreadsheet for calls').evaluate('el=>el.click()')
+    state('call-review', False, locked=True)
+    expect(step('call-review')).to_be_focused()
+    expect(validate).to_be_hidden()
+    state('tower-review', True)
+    towers.get_by_label('Allow reuse of this spreadsheet for calls').check()
+    calls.get_by_text('Use tower spreadsheet for calls', exact=True).click()
+    state('call-review', True)
 
     picker = choose_xlsx(calls)
     # Supersede with new XLSX (the older chooser must go away), then close
@@ -324,7 +457,7 @@ def run(browser):
     print('PASS: real XLSX in both role controls, sparse row provenance, reuse, Cancel, supersession, retained chooser and session clear')
     assert not errors, errors
     assert not unexpected, unexpected
-    print('PASS: ordered Case setup, keyboard jumps, compact layout, tower recovery, retained forms, one-click jobs and offline validation')
+    print('PASS: progressive Case setup, keyboard/focus, 320/800/1440px widths, tower recovery, retained forms, one-click jobs and offline validation')
 
 
 if __name__ == '__main__':

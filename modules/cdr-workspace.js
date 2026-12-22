@@ -13,6 +13,8 @@ import { mountTimelinePlayback } from './scene-timeline.js';
 import { sourceSectorId } from './source-identifiers.js';
 import { parseCombinedImportCsv, prepareTabularSource, reuseTowerTableForCalls } from './cdr-combined-tabular-source.js';
 import { chooseXlsxWorksheet, isXlsxFile } from './tabular-input.js';
+import { createCaseSetupStep } from './case-setup-step.js';
+
 export async function install(id, config) {
 const mod=window.__prowork.module(id), view=window.__esriView, map=window.__esriMap; const [GraphicsLayer,Graphic,geometry,reactive,labelPoint]=await $arcgis.import(['@arcgis/core/layers/GraphicsLayer.js','@arcgis/core/Graphic.js','@arcgis/core/geometry/support/jsonUtils.js','@arcgis/core/core/reactiveUtils.js','@arcgis/core/geometry/operators/labelPointOperator.js']);
 const state={files:{},sets:{},rows:[],dataRows:[],dark:true,page:0,mode:'sector',span:[0,0]}; let callInput=null, callOptions=null, caseRevision=0; let scene, sceneMap, sceneLayers=[], dead=false;
@@ -108,9 +110,17 @@ const invalidateCalls=()=>{
   setTowerLayersVisible(true);
   rebuild();
 };
-function fileUI(p,k,keys,label,options){
+function fileUI(upload,k,keys,label,review){
+  const p=upload.body;
   let form, generation=0;
   const isCalls=k==='calls';
+  const syncSteps=()=>{
+    if(isCalls){
+      review.setAvailable(!!validateCalls);
+    }else{
+      window.__app['pages-tower-job']?.sourceChanged(!!state.files.sites);
+    }
+  };
   let combinedToggle, reuseButton, reuseHint;
   const refreshReuse=()=>{
     const tower=state.files.sites, calls=state.files.calls;
@@ -126,21 +136,23 @@ function fileUI(p,k,keys,label,options){
   };
   const reset=({keepDrop=false}={})=>{
     generation++;
+    if(!isCalls&&state.files.calls?.reusedFrom)sourceInputs.calls.reset();
+    delete state.files[k];delete maps[k];
+    if(isCalls)validateCalls=undefined;
+    syncSteps(); // Relock (and protect focus) before removing the old form.
     if(!isCalls){
-      if(state.files.calls?.reusedFrom)sourceInputs.calls.reset();
       window.__app['cdr-tower-import-coverage']?.clearSource?.();
       if(!state.demo)invalidateInventory();
     }
-    form?.remove();form=undefined;options.open=false;
-    delete state.files[k];delete maps[k];
-    if(isCalls){validateCalls=undefined;invalidateCalls();}
+    form?.remove();form=undefined;
+    if(isCalls){invalidateCalls();window.__app['pages-derived-jobs']?.callSourceChanged();}
     showSource(undefined,keepDrop);
     refreshReuse();sourceInputs.calls?.refreshReuse();
   };
   const showSource=drop(p,label,async (file,box,signal)=>{
     let input;
     if(isXlsxFile(file)){
-      const selected=await chooseXlsxWorksheet(box,file,{roleLabel:isCalls?'call records':'tower inventory',signal});
+      const selected=await chooseXlsxWorksheet(box,file,{roleLabel:isCalls?'call records':'tower inventory',signal,returnFocus:upload.toggle});
       if(!selected)return; // Cancel leaves the current source and results intact.
       input={name:selected.fileName,headers:selected.h,rows:selected.originals,rowNumbers:selected.rowNumbers,worksheet:selected.worksheet};
     }else{
@@ -183,16 +195,14 @@ function fileUI(p,k,keys,label,options){
   }
   sourceInputs[k]={reset,refreshReuse,mount};
   refreshReuse();
-  if(isCalls)p.after(options);
   async function mount(binding){
     const mine=generation, src=binding.table;
     state.files[k]=binding;
     showSource(sourceLabel(binding),true);
     refreshReuse();sourceInputs.calls?.refreshReuse();
     recordSessionAction(isCalls?'Call matching':'Towers',`${binding.reusedFrom?'Tower spreadsheet reused':'Spreadsheet loaded'} (${src.rows.length} rows)`);
-    form=grid(options.querySelector(isCalls?'[data-call-columns]':'[data-tower-columns]'));
+    form=grid(review.body.querySelector(isCalls?'[data-call-columns]':'[data-tower-columns]'));
     if(!isCalls)form.dataset.towerColumnForm='';
-    if(isCalls||window.__app['pages-tower-job']?.locationReady())options.open=true;
     maps[k]={};
     const detection=detectMapping(k,src.h);
     const mappingStatus=text(form,detection.message);mappingStatus.setAttribute('role','status');
@@ -222,6 +232,7 @@ function fileUI(p,k,keys,label,options){
     if(!isCalls){
       form.towerSource=binding;
       const coverageReady=window.__app['cdr-tower-import-coverage']?.setSource?.(form);
+      syncSteps();
       await Promise.all([ready,coverageReady]);
       return;
     }
@@ -234,7 +245,7 @@ function fileUI(p,k,keys,label,options){
       invalidateCalls();
       syncMissing();
       if(wasVerified){
-        const reminder='Call parameters changed. Use the action in step 3 to check the current inputs.';
+        const reminder='Call parameters changed. Use the action in step 2 to check the current inputs.';
         validationStatus.textContent=reminder;
         announce(reminder);
       }else validationStatus.textContent='';
@@ -247,7 +258,7 @@ function fileUI(p,k,keys,label,options){
       if(dead||mine!==generation||!current.isConnected)return {error:'Complete step 1: choose a valid call spreadsheet.'};
       const fail=error=>{
         if(callInput)invalidateCalls();
-        validationStatus.textContent=error;options.open=true;announce(error,true);
+        validationStatus.textContent=error;announce(error,true);
         recordSessionAction('Call matching','Validation did not pass');
         return {error};
       };
@@ -280,6 +291,7 @@ function fileUI(p,k,keys,label,options){
       recordSessionAction('Call matching',`Validation succeeded (${rows.length} rows)`);
       return {notice};
     };
+    syncSteps();
   }
 }
 // Both browser CSV selection and adapters (e.g. a selected XLSX worksheet)
@@ -291,16 +303,21 @@ function loadParsedInput(role, input,{keepDrop=false}={}){
   sourceInputs[role].reset({keepDrop});
   return sourceInputs[role].mount({role,table});
 }
-const towerOptions=make('details');towerOptions.className='tower-options tower-step';make('summary','3. Review tower parameters',towerOptions);const towerColumns=make('div',null,towerOptions);towerColumns.dataset.towerColumns='';
-const towerUpload=grid(p1);towerUpload.className='tower-step';make('h3','1. Choose tower spreadsheet',towerUpload).className='tower-step-title';
-fileUI(towerUpload,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet (.csv or .xlsx)',towerOptions);
-const callDetails=make('details');callDetails.className='tower-options call-options tower-step';callDetails.dataset.callOptions='';
-const callUpload=grid(p2);callUpload.className='tower-step';make('h3','1. Choose call spreadsheet',callUpload).className='tower-step-title';
-make('summary','2. Review call parameters',callDetails);
-text(callDetails,'Review the mapped columns and any optional settings. Use the same cell ID scheme as your tower spreadsheet. In Settings → Time zone, choose the zone for timestamps without a UTC offset before continuing to step 3.').className='tower-step-help';
-make('div',null,callDetails).dataset.callColumns='';
-fileUI(callUpload,'calls',['id','site','sector','network','time','sub','dest','direction'],'Choose call spreadsheet (.csv or .xlsx)',callDetails);
-text(towerUpload,'For XLSX, select one worksheet and confirm its preview. Use row 1 for headers; formulas are not imported.');p1.append(towerOptions);text(towerOptions,'Review the mapped columns and sector coverage settings before continuing to step 4.').className='tower-step-help';towerOptions.querySelector('summary').after(towerOptions.lastElementChild);
+const towerUpload=createCaseSetupStep('tower-spreadsheet','1. Choose tower spreadsheet');
+const towerReview=createCaseSetupStep('tower-review','3. Review tower parameters and run','Complete steps 1 and 2: choose a tower spreadsheet and set a projected WKID.');
+p1.append(towerUpload.element,towerReview.element);
+text(towerReview.body,'Review the mapped columns and sector coverage settings before using the action below.').className='tower-step-help';
+make('div',null,towerReview.body).dataset.towerColumns='';
+fileUI(towerUpload,'sites',['id','site','sector','network','x','y','az'],'Choose tower spreadsheet',towerReview);
+text(towerUpload.body,'For XLSX, select one worksheet and confirm its preview. Use row 1 for headers; formulas are not imported.');
+const callUpload=createCaseSetupStep('call-spreadsheet','1. Choose call spreadsheet');
+const callReview=createCaseSetupStep('call-review','2. Review call parameters and run','Complete step 1: choose a call spreadsheet or reuse the tower spreadsheet.');
+callReview.element.classList.add('call-options');
+callReview.element.dataset.callOptions='';
+p2.append(callUpload.element,callReview.element);
+text(callReview.body,'Review the mapped columns and any optional settings. Use the same cell ID scheme as your tower spreadsheet. In Settings → Time zone, choose the zone for timestamps without a UTC offset before using the action below.').className='tower-step-help';
+make('div',null,callReview.body).dataset.callColumns='';
+fileUI(callUpload,'calls',['id','site','sector','network','time','sub','dest','direction'],'Choose call spreadsheet',callReview);
 const taskNames=['sites','calls','lines','tracks','time'];const titleMap={sites:'Tower sites',sector:'Tower sectors',lines:'Sector lines',calls:'Call records',callSectors:'Call sectors',estimated:'Provider-estimated call locations',bands:'Timing advance bands',tracks:'Call sequence',time:'3D time results',notes:'Case annotations'};const styles={sites:{type:'simple-marker',color:'#5de2db',style:'diamond',size:9,outline:{color:'#163034',width:1.5}},sector:{type:'simple-fill',color:[48,205,204,0.13],outline:{color:[48,205,204,0.78],width:1.4}},callSectors:{type:'simple-fill',color:[255,177,75,0.13],outline:{color:[255,177,75,0.8],width:1}},estimated:{type:'simple-marker',style:'square',size:9,color:'#ed9bfb',outline:{color:'#3d1d49',width:1}},bands:{type:'simple-fill',color:[224,135,244,0.22],outline:{color:'#e59cf8',width:1.5}},lines:{type:'simple-line',color:'#53e0dd',width:1.5,style:'dash'},tracks:{type:'simple-line',color:'#f8b355',width:2},time:{type:'simple-marker',style:'triangle',color:'#75d8ff',size:10,outline:{color:'#243c45',width:1}},calls:{type:'simple-marker',color:'#ffc575',size:8,outline:{color:'#2b2019',width:1.5}}};
 const layers={};for(const k of ['sector','callSectors','bands','lines','tracks','sites','calls','estimated','time','notes']){const l=new GraphicsLayer({title:titleMap[k]});layers[k]=l;map.add(l);window.__esriLayers[l.title]=l}
 const sketchWidget=document.getElementById('map-sketch-widget');
@@ -670,5 +687,5 @@ function demo(){sourceInputs.sites.reset();sourceInputs.calls.reset();const t0=D
 const timeChanged=()=>{window.__app['cdr-local-workspace']?.close();if(scene&&sceneVisible())scene.closePopup();paint();};window.addEventListener(displayTimeChange,timeChanged);
 mod.onTeardown(()=>{window.removeEventListener(displayTimeChange,timeChanged);dead=true;clearChart?.();if(scene)scene.destroy();closeScene();scenePanel.remove();for(const l of Object.values(layers)){map.remove(l);delete window.__esriLayers[l.title]}left.remove();right.remove();foot.remove()});mod.setController({demo,analysisSnapshot,loadParsedInput,validateCallInputs:nextAction=>validateCalls?.(nextAction)??{
   error:state.files.calls?'Call mappings are still loading. Try again in a moment.':'Complete step 1: choose a valid call spreadsheet.'
-},invalidateAnalysisInventory:invalidateInventory,subscribeAnalysis(listener){analysisListeners.add(listener);return ()=>analysisListeners.delete(listener);},timelineTimes:()=>state.times??emptyTimeline,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,towersReady:!!currentInventory&&currentInventory===state.sets.sector,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,closeScene,sceneVisible,announce,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,sceneGraphics:Object.fromEntries(sceneLayers.map(l=>[l.title,l.graphics.length])),graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});syncLabelVisibility();rebuild();
+},towerReview,invalidateAnalysisInventory:invalidateInventory,subscribeAnalysis(listener){analysisListeners.add(listener);return ()=>analysisListeners.delete(listener);},timelineTimes:()=>state.times??emptyTimeline,applyTowerResult,applyJobResult,applyOptionalCallOutputs,jobGeometryCount,zoomToJobResults,setReviewMode,jobSnapshot:()=>({demo:!!state.demo,towersReady:!!currentInventory&&currentInventory===state.sets.sector,revision:caseRevision,rows:callInput,callOptions,sets:{...state.sets}}),loadResult,rebuild,review,openScene,closeScene,sceneVisible,announce,inspect:()=>({demo:!!state.demo,rows:state.rows.length,matched:state.rows.filter(r=>r.match).length,scene:!!scene?.ready,sceneGraphics:Object.fromEntries(sceneLayers.map(l=>[l.title,l.graphics.length])),graphics:Object.fromEntries(Object.entries(layers).map(([k,l])=>[k,l.graphics.length]))})});syncLabelVisibility();rebuild();
 }

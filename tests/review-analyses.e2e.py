@@ -118,11 +118,11 @@ def run(page, base):
     expect(page.locator('[data-workflow=sites], [data-workflow=calls]')).to_have_count(0)
     for key, steps in (
         ('sites', ['1. Choose tower spreadsheet', '2. Select where the tower data is located',
-                   '3. Review tower parameters', '4. Run tool']),
-        ('calls', ['1. Choose call spreadsheet', '2. Review call parameters', '3. Run tool']),
+                   '3. Review tower parameters and run']),
+        ('calls', ['1. Choose call spreadsheet', '2. Review call parameters and run']),
     ):
         panel = workflow(key)
-        expect(panel.locator(':scope > .tower-step > :is(h3, summary)')).to_have_text(steps)
+        expect(panel.locator(':scope > .tower-step > h3')).to_have_text(steps)
         expect(panel.locator('input[type=file]')).to_have_count(1)
     expect(setup.get_by_role('heading', level=2)).to_have_text(['1. Load towers', '2. Match calls'])
 
@@ -400,14 +400,14 @@ def test_direction(page, show, workflow):
         }""", column)
 
     remap('Alternate flag')
-    expect(page.locator('#session-status')).to_contain_text('Use the action in step 3')
+    expect(page.locator('#session-status')).to_contain_text('Use the action in step 2')
     assert page.evaluate("""() => {
       const app=__app['cdr-workspace'], a=app.analysisSnapshot(), j=app.jobSnapshot();
       return !a.rows && !a.directionColumn && !a.originals && !j.rows && !j.callOptions && !j.sets.callSectors &&
         a.caseKey > testDirectionRevision[0] && j.revision > testDirectionRevision[1];
     }""")
     expect(links.get_by_text('00mT', exact=True)).to_have_count(0)
-    expect(links).to_contain_text('Check the current call inputs in Match calls step 3.')
+    expect(links).to_contain_text('Check the current call inputs in Match calls step 2.')
     validate.click()
     expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
     assert page.evaluate("""() => {
@@ -446,6 +446,26 @@ def test_direction(page, show, workflow):
     expect(page.get_by_role('columnheader', name='Direction (source)')).to_have_count(0)
     assert page.evaluate("__app['cdr-workspace'].analysisSnapshot().rows.every(row=>!Object.hasOwn(row,'directionRaw'))")
     print('PASS: optional Direction mapping, saved profile, raw values, supported flows and revalidation', flush=True)
+
+    # Check the real Calcite controls as well as the network-blocked setup fixture:
+    # their intrinsic button widths are different from the stub's text widths.
+    sites = workflow('sites')
+    sites.locator('input[type=file]').set_input_files({
+        'name': 'fictional-towers.csv', 'mimeType': 'text/csv',
+        'buffer': b'Cell ID,Longitude,Latitude,Azimuth,Beamwidth,Radius Meters\nLAB-001,-118,34,90,60,500\n',
+    })
+    expect(sites.locator('#tower-location-toggle')).to_have_attribute('aria-expanded', 'true')
+    wkid = sites.locator('#tower-location calcite-input-number input')
+    wkid.fill('4326')
+    expect(sites.locator('#tower-review-toggle')).to_have_attribute('aria-disabled', 'true')
+    wkid.fill('32611')
+    expect(sites.locator('#tower-review-toggle')).to_have_attribute('aria-expanded', 'true')
+    expect(wkid).to_be_focused()
+    for width in (1440, 800, 320):
+        page.set_viewport_size({'width': width, 'height': 840})
+        for selector in ('#panel-left', '#workflow-setup', '#workflow-sites', '#workflow-calls'):
+            assert page.locator(selector).evaluate('el=>el.scrollWidth<=el.clientWidth'), (width, selector)
+    print('PASS: real Calcite Case setup controls fit at 1440/800/320px; WKID editing retains focus', flush=True)
 
 
 if __name__ == '__main__':

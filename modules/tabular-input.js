@@ -283,7 +283,7 @@ function tableFromSheet(sheet, worksheet, fileName, date1904, engine) {
  * null on Cancel/abort. A malformed workbook rejects; invalid sheets remain
  * unconfirmed and can be changed. Supply an AbortSignal for superseded uploads.
  */
-export async function chooseXlsxWorksheet(container, file, { roleLabel = 'this import', signal } = {}) {
+export async function chooseXlsxWorksheet(container, file, { roleLabel = 'this import', signal, returnFocus } = {}) {
   let book;
   try { book = await openXlsxWorkbook(file, { signal }); }
   catch (error) { if (signal?.aborted) return null; throw error; }
@@ -313,7 +313,12 @@ export async function chooseXlsxWorksheet(container, file, { roleLabel = 'this i
   select.focus();
   return new Promise(resolve => {
     let candidate;
-    const finish = result => { signal?.removeEventListener('abort', abort); host.remove(); resolve(result); };
+    const finish = result => {
+      signal?.removeEventListener('abort', abort);
+      if (host.contains(doc.activeElement)) returnFocus?.focus({preventScroll:true});
+      host.remove();
+      resolve(result);
+    };
     const abort = () => finish(null);
     signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) return abort();

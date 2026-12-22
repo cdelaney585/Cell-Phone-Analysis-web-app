@@ -114,10 +114,10 @@ def run(browser):
     status = job.locator('small')
     run_job = job.get_by_text('Run call matching', exact=True)
     retry = job.get_by_text('Retry result retrieval', exact=True)
-    expect(calls.locator(':scope > .tower-step > :is(h3, summary)')).to_have_text([
-        '1. Choose call spreadsheet', '2. Review call parameters', '3. Run tool'])
+    expect(calls.locator(':scope > .tower-step > h3')).to_have_text([
+        '1. Choose call spreadsheet', '2. Review call parameters and run'])
     expect(run_job).to_have_count(1)
-    expect(run_job).to_be_visible()
+    expect(run_job).to_be_hidden()
     expect(calls.get_by_text('Validate parameters', exact=True)).to_have_count(0)
     expect(calls.get_by_text('Validate call inputs', exact=True)).to_have_count(0)
 
@@ -135,8 +135,6 @@ def run(browser):
     def towers():
         page.evaluate("__app['cdr-workspace'].applyTowerResult(fixture.towers)")
 
-    run_job.click()
-    expect(status).to_contain_text('Complete step 1')
     upload('not-a-timestamp')
     run_job.click()
     expect(status).to_contain_text('CSV row 2: invalid or ambiguous start timestamp')
@@ -147,10 +145,9 @@ def run(browser):
     upload()
     subscriber = options.locator('calcite-label').filter(has_text=re.compile('^Subscriber')).locator('calcite-select')
     remap(subscriber, '')
-    options.evaluate('el=>el.open=false')
     run_job.click()
     expect(status).to_contain_text('1 required field is missing')
-    expect(options).to_have_js_property('open', True)
+    expect(options.locator('#call-review-toggle')).to_have_attribute('aria-expanded', 'true')
     expect(subscriber).to_have_attribute('aria-invalid', 'true')
     remap(subscriber, 'Subscriber')
     option_x = options.get_by_label('Estimated location X', exact=True)
@@ -221,12 +218,10 @@ def run(browser):
     expect(retry).to_be_visible()
     page.locator('#clear-session').click()
     before_retry = page.evaluate('fixture.retrievals.length')
-    retry.click()
-    expect(status).to_contain_text('Case inputs changed')
+    expect(retry).to_be_hidden()
     assert page.evaluate('fixture.retrievals.length') == before_retry
     submitted(['calls','lines','tracks','time','calls','calls'])
-    run_job.click()
-    expect(status).to_contain_text('Complete step 1')
+    expect(run_job).to_be_hidden()
 
     # Old tower graphics are not eligible after their inputs have changed.
     upload()
@@ -257,7 +252,7 @@ def run(browser):
     page.goto(ORIGIN + '/?offline')
     expect(run_job).to_have_count(0)
     validate = job.get_by_text('Validate call inputs', exact=True)
-    expect(validate).to_be_visible()
+    expect(validate).to_be_hidden()
     upload('bad')
     validate.click()
     expect(status).to_contain_text('CSV row 2: invalid')

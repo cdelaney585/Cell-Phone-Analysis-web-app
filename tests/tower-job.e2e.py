@@ -13,13 +13,13 @@ ORIGIN = 'http://tower-fixture.test'
 FIXTURE = '''<!doctype html><meta charset="utf-8">
 <div id="workflow-setup"><section data-step="sites"><div id="workflow-sites">
   <section><div><input type="file" accept=".csv"></div></section>
-  <details class="tower-options"><summary>3. Review tower parameters</summary><div data-tower-columns></div></details>
 </div></section></div>
 <calcite-button id="clear-session">Clear session</calcite-button>
 <div id="gp-progress"><span></span></div>
 <script type="module">
 import {install as importCoverage} from '/modules/cdr-tower-import-coverage.js';
 import {install as installJob} from '/modules/pages-tower-job.js';
+import {createCaseSetupStep} from '/modules/case-setup-step.js';
 import {JobDiagnostic} from '/modules/job-diagnostics.js';
 import {parseCombinedImportCsv} from '/modules/cdr-combined-tabular-source.js';
 // Minimal Calcite contracts and workspace upload shell; real coverage and job logic.
@@ -30,10 +30,16 @@ customElements.define('calcite-select', class extends HTMLElement {
 window.__app = {};
 window.__prowork = {module: id => ({setController: c => __app[id] = c, onTeardown() {}})};
 window.__esriView = {};
+window.$arcgis = {import: async () => [class {constructor({wkid}){this.isGeographic=wkid===4326;}}]};
+const towerReview = createCaseSetupStep('tower-review','3. Review tower parameters and run','Complete steps 1 and 2.');
+const columns = document.createElement('div');
+columns.dataset.towerColumns = '';
+towerReview.body.append(columns);
+document.querySelector('#workflow-sites').append(towerReview.element);
 let revision = 0;
 window.fixture = {submissions: [], applied: 0, retried: 0};
 __app['cdr-workspace'] = {
-  invalidateAnalysisInventory() {}, jobSnapshot: () => ({revision}),
+  towerReview, invalidateAnalysisInventory() {}, jobSnapshot: () => ({revision}),
   applyJobResult() { fixture.applied++; revision++; },
   jobGeometryCount: () => 1, zoomToJobResults: async () => true,
 };
@@ -52,8 +58,10 @@ document.querySelector('input').addEventListener('change', async event => {
   }
   box.replaceChildren(form);
   await __app['cdr-tower-import-coverage'].setSource(form);
+  __app['pages-tower-job'].sourceChanged(true);
 });
 document.querySelector('#clear-session').addEventListener('click', () => {
+  __app['pages-tower-job'].sourceChanged(false);
   __app['cdr-tower-import-coverage'].clearSource();
   document.querySelector('[data-tower-columns]').replaceChildren();
 });
@@ -112,20 +120,19 @@ def run(browser):
           el.value = value; el.dispatchEvent(new CustomEvent(event, {bubbles:true}));
         }''', [value, event])
 
-    run_job.click()
-    expect(job).to_contain_text('Complete step 2')
-    wkid = page.locator('[data-tower-wkid] calcite-input-number')
-    set_control(wkid, '32611', 'calciteInputNumberInput')
-    run_job.click()
-    expect(job).to_contain_text('Complete step 1: choose a tower spreadsheet')
+    expect(run_job).to_be_hidden()
     upload('Radius Meters', radius=-1)
+    expect(run_job).to_be_hidden()
+    wkid = page.locator('[data-tower-wkid] calcite-input-number')
+    expect(page.locator('#tower-location')).to_be_visible()
+    set_control(wkid, '32611', 'calciteInputNumberInput')
     run_job.click()
     expect(job).to_contain_text('Row 2: radius must be greater than 0')
     assert page.evaluate('fixture.submissions.length') == 0
     upload('Radius')
     run_job.click()
     expect(job).to_contain_text('1 required field is missing')
-    expect(page.locator('.tower-options')).to_have_js_property('open', True)
+    expect(page.locator('#tower-review-toggle')).to_have_attribute('aria-expanded', 'true')
     unit = page.locator('[data-coverage-mapping] calcite-select').last
     expect(unit).to_have_attribute('aria-invalid', 'true')
     assert page.evaluate('fixture.submissions.length') == 0
@@ -175,6 +182,7 @@ def run(browser):
     page.locator('#clear-session').click()
     page.evaluate('fixture.complete()')
     expect(job).to_contain_text('Results were not applied')
+    expect(run_job).to_be_hidden()
     expect(page.locator('[data-coverage-mapping]')).to_have_count(0)
     assert page.evaluate('[fixture.submissions.length, fixture.applied]') == [4, 2]
 
