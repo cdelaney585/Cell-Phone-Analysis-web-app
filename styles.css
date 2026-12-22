@@ -291,3 +291,18 @@ main:has(#portal-layer-widget){container-type:size}
 .multi-input-workspace button{margin:4px 4px 4px 0;padding:6px 9px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-2);border:1px solid var(--calcite-color-border-1);border-radius:4px;cursor:pointer}
 .multi-input-workspace button:disabled{opacity:.5;cursor:not-allowed}
 .multi-input-workspace :is(button,input,select,summary):focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:2px}
+
+#analysis-rail{overflow:auto}
+#analysis-rail button{flex-shrink:0;overflow-wrap:anywhere}
+.review-analyses{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.review-analyses :is(fieldset,section){min-width:0}
+.review-analyses fieldset{margin:8px 0;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius)}
+.review-analyses :is(button,input:not([type=checkbox])){max-width:100%;padding:4px 7px;border:1px solid var(--calcite-color-border-1);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);font:inherit}
+.review-analyses button:not(:disabled),.review-analyses summary{cursor:pointer}
+.review-analyses :is(button:disabled,input:disabled){opacity:.55}
+.review-analyses :is(button,input,summary):focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
+.calcite-mode-dark .review-analyses input{color-scheme:dark}
+.review-analyses table :is(th,td){padding:4px;border-bottom:1px solid var(--calcite-color-border-3)}
+.review-analyses [role=status]:empty{display:none}
+#sector-source-records li{margin-block:8px}
+#sector-source-records dd{margin-inline-start:12px}

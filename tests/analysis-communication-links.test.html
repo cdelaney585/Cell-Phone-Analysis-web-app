@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Communication links: fictional tests</title>
+<h1>Communication links: fictional tests</h1>
+<pre id="test-result">Pending (serve this file over HTTP)</pre>
+<div id="fixture"></div>
+<script type="module">
+import { analyzeCommunicationLinks, createCommunicationLinksUI } from '../modules/analysis-communication-links.js';
+const result = document.querySelector('#test-result');
+const container = document.querySelector('#fixture');
+const assert = (test, label) => { if (!test) throw Error(label); };
+const eq = (actual, expected, label) => assert(JSON.stringify(actual) === JSON.stringify(expected), label);
+const row = (ts, direction, attrs = {}) => Object.freeze({ ts, sub: 'LAB-A', dest: 'LAB-B', direction, ...attrs });
+const rows = Object.freeze([
+  row(20, 'incoming', { counterparty: 'LAB-B', dest: 'LAB-A', row: 8 }),
+  row(20, 'OUTGOING', { row: 7 }), row(10, 'outgoing', { row: 6 }),
+  row(15, 'incoming', { dest: 'LAB-A' }), row(15), row(15, 'MO'),
+  row(0, 'outgoing'), row(21, 'outgoing'), row(11, 'outgoing', { dest: 'Unknown' }),
+  row(NaN, 'incoming'), row(15, 'outgoing', { sub: 'LAB-A', dest: 'LAB-A' }),
+  row(18, 'incoming', { sub: 'LAB-B', counterparty: 'LAB-A', row: 7 })
+]);
+const range = [10, 20];
+try {
+  const { counts, links } = analyzeCommunicationLinks(rows, range);
+  eq(counts, { inRange: 9, linked: 5, unknownDirection: 2, missingEndpoint: 2, invalidTimestamp: 1 }, 'Range, omission and invalid timestamp counts');
+  eq(links.map(({ from, to, count }) => [from, to, count]), [
+    ['LAB-A', 'LAB-B', 3], ['LAB-A', 'LAB-A', 1], ['LAB-B', 'LAB-A', 1]
+  ], 'Directed counts, explicit inbound caller, reciprocal separation, and self-link');
+  eq(links[0].records.map(r => r.ts), [10, 18, 20], 'Drilldown sorts chronologically');
+  assert(links[0].records[2] === rows[1], 'Drilldown retains normalized source record');
+  eq(analyzeCommunicationLinks([rows[1], rows[1]], [20, 20]).links[0].count, 2, 'Repeated inputs count individually at same timestamp');
+  eq(analyzeCommunicationLinks([row(10, 'outgoing', { sub: '001', dest: '1' })]).links[0].from, '001', 'Identifiers are not coerced');
+  eq(analyzeCommunicationLinks([row(10, 'outgoing', { sub: 1 })]).counts.missingEndpoint, 1, 'Reject numeric identifiers');
+  try { analyzeCommunicationLinks(rows, [20, 10]); throw Error('Range validation did not throw'); }
+  catch (error) { assert(error instanceof TypeError, 'Reject reversed range'); }
+
+  const ui = createCommunicationLinksUI(container, { formatTime: ts => `T${ts}` });
+  const context = { rows, range, fictional: true };
+  ui.update(context);
+  assert(container.textContent.includes('2 unknown direction'), 'Visible status includes omissions');
+  eq(container.querySelectorAll('svg [role="button"]').length, 3, 'Network controls exposed');
+  const arrow = container.querySelector('svg [role="button"]');
+  arrow.focus();
+  assert(document.activeElement === arrow, 'SVG control is keyboard-focusable');
+  arrow.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+  eq(arrow.getAttribute('aria-pressed'), 'true', 'Keyboard activation selects arrow');
+  eq(container.querySelector('button').getAttribute('aria-pressed'), 'true', 'Graph and table selection agree');
+  eq([...container.querySelectorAll('table')][1].tBodies[0].rows[0].cells[0].textContent, 'T10', 'Custom time format in record table');
+  container.querySelector('button').click();
+  eq(container.querySelectorAll('table').length, 1, 'Table toggles the same drilldown');
+  ui.update({ ...context, range: [0, 0] });
+  eq(container.querySelector('tbody tr').cells[2].textContent, '1', 'Range update recomputes count');
+  ui.update({ ...context, fictional: false });
+  assert(!container.querySelector('table') && !container.textContent.includes('LAB-A'), 'Unknown or non-fictional provenance clears previous results');
+  ui.update({ ...context, rows: [row(11)] });
+  assert(container.textContent.includes('No directed links'), 'Existing row shape without direction has an explicit empty state');
+
+  const many = Array.from({ length: 25 }, (_, i) => row(i, 'outgoing', { dest: `LAB-${i + 10}` }));
+  ui.update({ ...context, rows: many, range: [0, 24] });
+  eq(container.querySelectorAll('svg [role="button"]').length, 12, 'Network cap');
+  const byLabel = text => [...container.querySelectorAll('button')].find(b => b.textContent === text);
+  byLabel('Next links').click();
+  eq(container.querySelectorAll('tbody tr').length, 5, 'Table includes links beyond graph cap');
+  eq(document.activeElement.textContent, 'Previous links', 'Paging preserves keyboard focus');
+  ui.update({ ...context, rows: Array.from({ length: 25 }, (_, i) => row(i, 'outgoing')), range: [0, 24] });
+  byLabel('Records').click();
+  byLabel('Next records').click();
+  eq([...container.querySelectorAll('table')][1].tBodies[0].rows.length, 5, 'Drilldown includes remaining records');
+  ui.destroy();
+  ui.update(context);
+  eq(container.childElementCount, 0, 'Teardown and late update leave the container clear');
+  result.textContent = 'PASS: communication links analysis and browser UI';
+} catch (error) {
+  result.textContent = `FAIL: ${error.stack}`;
+  throw error;
+}
+</script>
+</html>

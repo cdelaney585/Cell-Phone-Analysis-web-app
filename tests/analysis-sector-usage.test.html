@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sector usage tests (fictional data)</title>
+<div id="mount"></div>
+<pre id="result">Running…</pre>
+<script type="module">
+import { prepareSectorUsageEvents, summarizeSectorUsage, mountSectorUsage, sectorUsageCaveat } from '../modules/analysis-sector-usage.js';
+
+const results = document.querySelector('#result');
+const host = document.querySelector('#mount');
+let assertions = 0;
+const equal = (actual, expected, label) => {
+  assertions++;
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw Error(`${label}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+};
+const t = Date.UTC(2026, 0, 15, 12, 0);
+const windowAt = (a,b) => ({ startMs:t+a, endMs:t+b });
+const rows = Object.freeze([
+  {row:3, ts:t, cell:'LAB-A', sub:'fictional'},
+  {row:2, ts:t, cell:' LAB-A ', sub:'fictional', match:false},
+  {row:2, ts:t, cell:'LAB-A', sub:'fictional', match:true, oid:44},
+  {row:4, ts:t+1, cell:'lab-a'},
+  {rowRef:'demo:0', ts:t+1, cell:'LAB-B'},
+  {row:5, ts:t+2, cell:'LAB-C'},
+  {row:6, ts:t+1, cell:' '},
+  {row:7, ts:'2026-01-15', cell:'LAB-A'},
+  {row:8, ts:t, cell:'LAB-A'},
+  {row:8, ts:t+1, cell:'LAB-A'},
+  {oid:999, ts:t, cell:'LAB-A'},
+  {row:9, ts:t-1, cell:'LAB-Z'}
+].map(Object.freeze));
+
+try {
+  const prepared = prepareSectorUsageEvents(rows);
+  equal(prepared.diagnostics, {duplicateRows:1,conflictingRefs:1,missingRefs:1,invalidTimes:1},'duplicate, conflict, missing ref, and invalid timestamp');
+  const result = summarizeSectorUsage(prepared, {selectedWindow:windowAt(0,1), comparisonWindow:windowAt(1,2)});
+  equal([result.selected.total,result.comparison.total,result.selected.missingSector,result.comparison.missingSector], [4,3,1,1],'inclusive overlapping periods and missing IDs');
+  equal(result.sectors.map(({sectorId,selectedCount,comparisonCount,delta,selectedRefs,comparisonRefs}) => [sectorId,selectedCount,comparisonCount,delta,selectedRefs,comparisonRefs]), [
+    ['LAB-A',2,0,2,[3,2],[]], ['LAB-B',1,1,0,['demo:0'],['demo:0']], ['lab-a',1,1,0,[4],[4]], ['LAB-C',0,1,-1,[],[5]]
+  ],'case-sensitive IDs, period-only groups, exact refs, and distinct same-signature source rows');
+  const instant = summarizeSectorUsage(prepared,{selectedWindow:windowAt(0,0)});
+  equal([instant.selected.total,instant.comparison,instant.sectors[0].comparisonRefs,instant.sectors[0].delta],[2,null,null,null],'single timestamp and disabled comparison');
+  equal(summarizeSectorUsage(prepared,{selectedWindow:windowAt(3,4)}).sectors,[],'empty window');
+  let rejected = false;
+  try { summarizeSectorUsage(prepared,{selectedWindow:windowAt(1,0)}); } catch(error) { rejected = error instanceof RangeError; }
+  equal(rejected,true,'inverted selected window');
+  rejected = false;
+  try { summarizeSectorUsage(prepared,{selectedWindow:windowAt(0,1),comparisonWindow:{startMs:NaN,endMs:t}}); } catch(error) { rejected = error instanceof RangeError; }
+  equal(rejected,true,'invalid comparison window');
+
+  let snapshot = {rows, selectedWindow:windowAt(0,1), caseKey:'sample', fictional:true};
+  const opened = [];
+  const panel = mountSectorUsage(host,{getSnapshot:()=>snapshot,onDrillDown:request=>opened.push(request)});
+  equal(host.textContent.includes('Fictional example'),true,'fictional scope');
+  equal(host.textContent.includes(sectorUsageCaveat),true,'interpretation caveat');
+  const findButton = label => [...host.querySelectorAll('calcite-button')].find(button=>button.getAttribute('aria-label') === label);
+  const selected = findButton('View 2 selected-window source records for sector LAB-A');
+  selected.click();
+  equal(opened[0],{sectorId:'LAB-A',period:'selected',rowRefs:[3,2],window:windowAt(0,1),caseKey:'sample'},'selected drill-down');
+  const check = host.querySelector('[type="checkbox"]');
+  const [start,end] = host.querySelectorAll('[type="datetime-local"]');
+  const change = element => element.dispatchEvent(new Event('change',{bubbles:true}));
+  check.checked = true;
+  change(check);
+  equal(host.textContent.includes('Enter both UTC boundaries'),true,'incomplete comparison does not erase selected results');
+  start.value = '2026-01-15T12:00:00.002';
+  end.value = '2026-01-15T12:00:00.001';
+  change(end);
+  equal(host.textContent.includes('Enter valid UTC boundaries'),true,'reversed browser dates');
+  start.value = '2026-01-15T12:00:00.001';
+  end.value = '2026-01-15T12:00:00.002';
+  change(end);
+  equal(host.textContent.includes('Windows overlap'),true,'overlap notice');
+  findButton('View 1 comparison-period source records for sector LAB-C').click();
+  equal(opened[1],{sectorId:'LAB-C',period:'comparison',rowRefs:[5],window:windowAt(1,2),caseKey:'sample'},'comparison drill-down resolves records outside the selected window');
+  opened[1].rowRefs.push('not part of result');
+  findButton('View 1 comparison-period source records for sector LAB-C').click();
+  equal(opened[2].rowRefs,[5],'callback refs detached from result');
+  selected.click();
+  equal(opened.length,3,'stale controls cannot open old records');
+  snapshot = {...snapshot,selectedWindow:windowAt(2,2)};
+  panel.refresh();
+  equal(host.textContent.includes('Window lengths differ'),true,'unequal span notice');
+  snapshot = {...snapshot,caseKey:'new case'};
+  panel.refresh();
+  equal([check.checked,start.value,end.value],[false,'',''],'new case clears comparison');
+  snapshot = {...snapshot,rows:Array.from({length:26},(_,i)=>({row:i+2,ts:t,cell:`LAB-GROUP-${i}`})),selectedWindow:windowAt(0,0)};
+  panel.refresh();
+  equal(host.querySelectorAll('tbody tr').length,25,'sector page size');
+  [...host.querySelectorAll('calcite-button')].find(button=>button.textContent==='Next sectors').click();
+  equal(host.querySelectorAll('tbody tr').length,1,'last sector page');
+  snapshot = null;
+  panel.refresh();
+  equal(host.querySelector('table'),null,'cleared source clears results');
+  panel.destroy();
+  panel.refresh();
+  equal(host.childElementCount,0,'teardown removes only mounted UI');
+  results.textContent = `PASS: ${assertions} checks`;
+  results.dataset.state = 'pass';
+} catch(error) {
+  results.textContent = `FAIL: ${error.message}`;
+  results.dataset.state = 'fail';
+  throw error;
+}
+</script>

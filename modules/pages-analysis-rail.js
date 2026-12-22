@@ -73,18 +73,22 @@ export function install(id,{enterprise}={}) {
   window.addEventListener(displayTimeChange,syncSettings);
   window.addEventListener('focus',refreshSystemTimeZone);
   syncSettings();
+  const analyses=window.__app['review-analyses'];
+  const titles={records:'Call records',charts:'Charts',settings:'Settings','sector-usage':'Sector usage',links:'Communication links','device-comparison':'Device comparison'};
   let selected='charts';
   function showReview(kind, reveal=false) {
     selected=kind;
     workspace.classList.toggle('review-closed',!kind);
     review.hidden=!kind;
-    for(const key of ['charts','records','settings']) tools[key].setAttribute('aria-expanded',String(kind===key));
+    for(const key of Object.keys(titles)) tools[key].setAttribute('aria-expanded',String(kind===key));
     settings.hidden=kind!=='settings';
-    reviewBody.hidden=kind==='settings';
-    if(!kind||kind==='settings')reviewController.review();
+    const standard=kind==='charts'||kind==='records';
+    reviewBody.hidden=!standard;
+    if(kind)heading.textContent=titles[kind];
+    analyses.show(kind);
+    if(standard)reviewController.setReviewMode(kind);
+    else reviewController.review();
     if(!kind)return;
-    heading.textContent={records:'Call records',charts:'Charts',settings:'Settings'}[kind];
-    if(kind!=='settings')reviewController.setReviewMode(kind);
     review.scrollTop=0;
     if(reveal&&compact.matches)review.scrollIntoView({block:'nearest'});
   }
@@ -94,7 +98,7 @@ export function install(id,{enterprise}={}) {
     tools.timeline.setAttribute('aria-expanded',String(show));
     if(show&&reveal&&compact.matches)footer.scrollIntoView({block:'nearest'});
   }
-  for(const key of ['charts','records','settings'])tools[key].onclick=()=>showReview(selected===key?null:key,true);
+  for(const key of Object.keys(titles))tools[key].onclick=()=>showReview(selected===key?null:key,true);
   tools.timeline.onclick=()=>showTimeline(footer.hidden,true);
   const escape=event=>{
     if(event.key!=='Escape'||event.defaultPrevented)return;
