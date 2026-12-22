@@ -1,5 +1,5 @@
 // Browser-local analysis of normalized source call records. No map or service dependency.
-export const sectorUsageCaveat = 'Counts describe reported sector IDs at recorded call starts, not handset positions, call duration, or continuous presence. A reported ID does not establish a tower match. An empty window means no countable records in the supplied data.';
+export const sectorUsageCaveat = 'Counts use reported sector IDs, not handset locations or verified assignments.';
 
 const epoch = value => Number.isSafeInteger(value) && Math.abs(value) <= 8.64e15;
 const validRef = value => (typeof value === 'string' && value.trim() !== '') || Number.isSafeInteger(value);
@@ -97,6 +97,7 @@ const pageSize = 25;
  * corresponding source records. May return a Promise; refs are a detached copy.
  * context.onSummary?(summary, snapshot): host visualization callback; null
  * clears the previous visualization before refreshing.
+ * context.afterScope?: host-owned additional content below the window summary.
  * No drilldown callback = summary only. This module never reads or alters the map.
  */
 export function mountSectorUsage(container, context) {
@@ -110,20 +111,23 @@ export function mountSectorUsage(container, context) {
   const root = make('section', container);
   root.className = 'analysis-sector-usage';
   root.setAttribute('aria-label','Sector usage');
-  make('h3', root, 'Sector usage');
-  make('p', root, sectorUsageCaveat);
+  if (!context.embedded) make('h3', root, 'Sector usage');
   const status = make('p', root);
   status.setAttribute('role','status');
+  status.className = 'review-summary';
+  make('p', root, context.afterScope
+    ? 'Reported-sector counts and modeled coverage do not locate handsets or verify assignments.'
+    : sectorUsageCaveat).className = 'review-note';
   const controls = make('div', root);
   const compareLabel = make('label', controls);
+  compareLabel.className = 'review-check';
   const enabled = make('input', compareLabel);
   enabled.type = 'checkbox';
-  compareLabel.append(' Compare with another period');
+  compareLabel.append(' Compare periods');
   const fields = make('fieldset', controls);
-  make('legend', fields, 'Comparison period (UTC)');
+  make('legend', fields, 'Comparison');
   const dateInput = label => {
-    const wrap = make('label', make('div', fields), label);
-    wrap.append(' ');
+    const wrap = make('label', fields, label);
     const input = make('input', wrap);
     input.type = 'datetime-local';
     input.step = '0.001';
@@ -133,6 +137,8 @@ export function mountSectorUsage(container, context) {
   const compareStatus = make('p', fields);
   compareStatus.setAttribute('role','status');
   const scope = make('div', root);
+  scope.className = 'review-periods';
+  if (context.afterScope) root.append(context.afterScope);
   const output = make('div', root);
   const actionStatus = make('p', root);
   actionStatus.setAttribute('role','status');
@@ -150,39 +156,43 @@ export function mountSectorUsage(container, context) {
     compareStatus.textContent = '';
     if (!enabled.checked) return null;
     const comparison = { startMs: readUtc(start.value), endMs: readUtc(end.value) };
-    if (!start.value || !end.value) compareStatus.textContent = 'Enter both UTC boundaries to compare. Showing the selected window only.';
-    else if (!validWindow(comparison)) compareStatus.textContent = 'Enter valid UTC boundaries with start at or before end. Showing the selected window only.';
+    if (!start.value || !end.value) compareStatus.textContent = 'Set both UTC times to compare.';
+    else if (!validWindow(comparison)) compareStatus.textContent = 'Use valid UTC times: start ≤ end.';
     else return comparison;
     return null;
   }
 
   function render(snapshot, result) {
     const { selected, comparison, sectors, diagnostics } = result;
-    status.textContent = `${selected.total.toLocaleString()} source events with a reported sector in the selected window${snapshot.fictional ? ' · Fictional example' : ''}.`;
+    status.textContent = `${selected.total.toLocaleString()} ${selected.total === 1 ? 'call start' : 'call starts'} with sector IDs${snapshot.fictional ? ' · Fictional example' : ''}`;
     const showPeriod = (label, period) => {
-      make('p', scope, `${label}: ${time(period.startMs)} – ${time(period.endMs)} (inclusive) · ${period.total.toLocaleString()} with a sector ID · ${period.missingSector.toLocaleString()} without a sector ID`);
+      const description = make('p', scope);
+      make('strong',description,`${label}: `);
+      description.append(`${time(period.startMs)} – ${time(period.endMs)} (inclusive)`);
+      if (period === comparison) description.append(` · ${period.total.toLocaleString()} with sector IDs`);
+      if (period.missingSector) description.append(` · ${period.missingSector.toLocaleString()} missing sector IDs`);
     };
-    showPeriod('Selected window', selected);
+    showPeriod('Timeline', selected);
     if (comparison) {
-      showPeriod('Comparison period', comparison);
+      showPeriod('Comparison', comparison);
       const unequal = BigInt(selected.endMs) - BigInt(selected.startMs) !== BigInt(comparison.endMs) - BigInt(comparison.startMs);
       const overlap = selected.startMs <= comparison.endMs && comparison.startMs <= selected.endMs;
-      make('p', scope, ['Change = selected minus comparison (raw counts, not rates).', unequal && 'Window lengths differ.', overlap && 'Windows overlap; events can count in both.'].filter(Boolean).join(' '));
+      make('p', scope, ['Change: selected − comparison (counts, not rates).', unequal && 'Window lengths differ.', overlap && 'Overlapping starts count in both.'].filter(Boolean).join(' '));
     }
     const notices = [
-      diagnostics.duplicateRows && `${diagnostics.duplicateRows.toLocaleString()} repeated rows collapsed`,
-      diagnostics.conflictingRefs && `${diagnostics.conflictingRefs.toLocaleString()} conflicting source references excluded`,
-      diagnostics.missingRefs && `${diagnostics.missingRefs.toLocaleString()} rows without a valid source reference excluded`,
-      diagnostics.invalidTimes && `${diagnostics.invalidTimes.toLocaleString()} source references with invalid timestamps excluded`
+      diagnostics.duplicateRows && `${diagnostics.duplicateRows.toLocaleString()} repeats collapsed`,
+      diagnostics.conflictingRefs && `${diagnostics.conflictingRefs.toLocaleString()} conflicting refs excluded`,
+      diagnostics.missingRefs && `${diagnostics.missingRefs.toLocaleString()} rows without valid refs`,
+      diagnostics.invalidTimes && `${diagnostics.invalidTimes.toLocaleString()} refs with invalid times`
     ].filter(Boolean);
-    if (notices.length) make('p', scope, `Across supplied records: ${notices.join('; ')}.`);
-    if (!sectors.length) { make('p', output, 'No reported sector IDs in the displayed time window(s).'); return; }
+    if (notices.length) make('p', scope, `Source checks: ${notices.join('; ')}.`);
+    if (!sectors.length) { make('p', output, 'No reported sectors in range.'); return; }
 
     const scroll = make('div',output);
-    scroll.style.overflowX = 'auto';
+    scroll.className = 'review-table-wrap';
     const table = make('table',scroll);
-    table.style.cssText = 'width:100%;border-collapse:collapse;text-align:start';
-    make('caption',table,'Distinct source events by reported sector');
+    table.className = 'review-table';
+    make('caption',table,'Starts by reported sector');
     const top = make('tr',make('thead',table));
     const headers = ['Reported sector','Selected'];
     if (comparison) headers.push('Comparison','Change');
@@ -202,7 +212,7 @@ export function mountSectorUsage(container, context) {
         try {
           await context.onDrillDown({ sectorId: sector.sectorId, period: periodName, rowRefs: [...refs], window: { startMs: period.startMs, endMs: period.endMs }, caseKey: snapshot.caseKey });
         } catch {
-          if (!dead && version === generation) actionStatus.textContent = 'Could not open those source records.';
+          if (!dead && version === generation) actionStatus.textContent = 'Could not open records.';
         }
       });
       control.setAttribute('aria-label', `View ${count} ${label} source records for sector ${sector.sectorId}`);
@@ -227,10 +237,12 @@ export function mountSectorUsage(container, context) {
       }
     }
     if (pages > 1) {
-      pageStatus = make('p', output);
+      const bar = make('div',output);
+      bar.className = 'review-pager';
+      pageStatus = make('span', bar);
       pageStatus.setAttribute('role','status');
-      prev = button(output,'Previous sectors',() => { if (page > 0) { page--; paintPage(); if (page === 0) next.focus(); } });
-      next = button(output,'Next sectors',() => { if (page < pages - 1) { page++; paintPage(); if (page === pages - 1) prev.focus(); } });
+      prev = button(bar,'Previous sectors',() => { if (page > 0) { page--; paintPage(); if (page === 0) next.focus(); } });
+      next = button(bar,'Next sectors',() => { if (page < pages - 1) { page++; paintPage(); if (page === pages - 1) prev.focus(); } });
     }
     paintPage();
   }
@@ -255,10 +267,10 @@ export function mountSectorUsage(container, context) {
       fields.hidden = !enabled.checked;
       if (!available) {
         sourceRows = prepared = undefined;
-        status.textContent = 'Load and validate call records to review sector usage, or open the fictional example.';
+        status.textContent = 'Load the example or validate a call CSV.';
         return;
       }
-      if (!validWindow(snapshot.selectedWindow)) { status.textContent = 'Select a valid timeline window to review sector usage.'; return; }
+      if (!validWindow(snapshot.selectedWindow)) { status.textContent = 'Select a timeline window.'; return; }
       if (snapshot.rows !== sourceRows) {
         prepared = prepareSectorUsageEvents(snapshot.rows);
         sourceRows = snapshot.rows;
@@ -270,7 +282,7 @@ export function mountSectorUsage(container, context) {
       controls.hidden = true;
       scope.replaceChildren();
       output.replaceChildren();
-      status.textContent = 'Sector usage is unavailable for the current records.';
+      status.textContent = 'Sector usage unavailable.';
     }
   }
   controls.addEventListener('change',refresh);

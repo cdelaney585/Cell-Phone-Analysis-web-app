@@ -98,7 +98,12 @@ export function install(id,{enterprise}={}) {
     tools.timeline.setAttribute('aria-expanded',String(show));
     if(show&&reveal&&compact.matches)footer.scrollIntoView({block:'nearest'});
   }
-  for(const key of Object.keys(titles))tools[key].onclick=()=>showReview(selected===key?null:key,true);
+  const analysisKeys=new Set(['sector-usage','links','device-comparison']);
+  for(const key of Object.keys(titles))tools[key].onclick=()=>{
+    const opening=selected!==key;
+    showReview(opening?key:null,true);
+    if(opening&&analysisKeys.has(key))heading.focus({preventScroll:true});
+  };
   tools.timeline.onclick=()=>showTimeline(footer.hidden,true);
   const escape=event=>{
     if(event.key!=='Escape'||event.defaultPrevented)return;

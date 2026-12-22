@@ -38,14 +38,14 @@ try {
   const unverified = compareDevices({ ...snapshot, verifiedSectors: undefined }, request);
   assert(unverified.leadCount === 0 && unverified.right.unverifiedSector === 3, 'Raw cell equality is not verification');
   assert(compareDevices(snapshot, { ...request, rightId: '004' }).right.events.length === 0, 'Known line with no starts in window');
-  rejects(() => compareDevices(snapshot, { ...request, leftId: '1' }), /exactly match/);
-  rejects(() => compareDevices(snapshot, { ...request, rightId: '001' }), /distinct/);
+  rejects(() => compareDevices(snapshot, { ...request, leftId: '1' }), /does not match/);
+  rejects(() => compareDevices(snapshot, { ...request, rightId: '001' }), /different/);
   rejects(() => compareDevices(snapshot, { ...request, caseId: 'LAB-CASE-B' }), /not active/);
   rejects(() => compareDevices({ ...snapshot, rows: [...rows, row('005', 0, { caseId: 'LAB-CASE-B' })] }, request), /one case/);
   rejects(() => compareDevices(snapshot, { ...request, toMs: base + deviceComparisonLimits.windowMs + 1 }), /31 days/);
   rejects(() => compareDevices(snapshot, { ...request, fromMs: base + 2001 }), /ordered/);
-  rejects(() => compareDevices(snapshot, { ...request, maxGapMs: -1 }), /60 minutes/);
-  rejects(() => compareDevices(snapshot, { ...request, maxGapMs: deviceComparisonLimits.startGapMs + 1 }), /60 minutes/);
+  rejects(() => compareDevices(snapshot, { ...request, maxGapMs: -1 }), /60 min/);
+  rejects(() => compareDevices(snapshot, { ...request, maxGapMs: deviceComparisonLimits.startGapMs + 1 }), /60 min/);
   const dense = Array.from({ length: 240 }, (_, i) => row(i < 120 ? '001' : '002', 0));
   const crowded = compareDevices({ ...snapshot, rows: dense, verifiedSectors: new Map(dense.map(r => [r, sector])) }, { ...request, maxGapMs: 0 });
   assert(crowded.leadCount === 14400 && crowded.leadExamples.length === 100, 'Exact pair count with capped examples');
@@ -76,7 +76,7 @@ try {
   assert(container.querySelectorAll('section section').length === 2 && container.textContent.includes('2 candidate'), 'Two rendered timelines and lead summary');
   from.value = '2026-02-30T12:00:00Z';
   from.dispatchEvent(new Event('input', { bubbles: true }));
-  assert(!container.querySelector('details'), 'Editing invalidates displayed results');
+  assert(!container.querySelector('.device-comparison-results details'), 'Editing invalidates displayed results');
   form.requestSubmit();
   assert(container.querySelector('[role=status]').textContent.includes('ordered'), 'Reject impossible UTC calendar dates');
   fill();
@@ -86,14 +86,14 @@ try {
   fill();
   form.requestSubmit();
   assert(container.querySelectorAll('section section').length === 2 &&
-    container.querySelector('[role=status]').textContent.includes('no verified sector'), 'Unverified records remain visible without suggesting a negative finding');
+    container.querySelector('[role=status]').textContent.includes('No verified sector assignments'), 'Unverified records remain visible without suggesting a negative finding');
   active = { caseId: 'LAB-CASE-B', revision: 3, rows: [row('006', 0), row('007', 0)] };
   form.requestSubmit();
   assert(!container.querySelector('section section') && a.value === '', 'Submit guard discards stale selection');
   a.value = '006';
   active = null;
   listener();
-  assert(!container.querySelector('details') && a.value === '' && form.querySelector('fieldset').disabled, 'Clearing active case clears UI and disables inputs');
+  assert(!container.querySelector('.device-comparison-results details') && a.value === '' && form.querySelector('fieldset').disabled, 'Clearing active case clears UI and disables inputs');
   controller.destroy();
   assert(unsubscribed && !container.children.length, 'Teardown unsubscribes and removes owned DOM');
   status.textContent = `PASS: ${passed} checks`;

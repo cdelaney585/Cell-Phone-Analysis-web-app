@@ -3,6 +3,9 @@ import { createCommunicationLinksUI } from './analysis-communication-links.js';
 import { mountDeviceComparison } from './analysis-device-comparison.js';
 import { displayTimeChange, formatDisplayTime } from './display-time.js';
 
+const selectedFill = count => [61,131,255,0.26 + 0.11 * Math.min(4,count-1)];
+const selectedOutline = '#6ea9ff', comparisonOutline = '#ffbf42';
+
 const joinId = attrs => {
   const id = attrs?.UNIQUEID ?? attrs?.uniqueid;
   return typeof id === 'string' && id.trim() ? id : null;
@@ -60,8 +63,9 @@ const add = (parent, type, text) => {
   return node;
 };
 const button = (parent, text, action) => {
-  const control = add(parent, 'button', text);
-  control.type = 'button';
+  const control = add(parent, 'calcite-button', text);
+  control.setAttribute('scale','s');
+  control.setAttribute('appearance','outline');
   control.addEventListener('click', action);
   return control;
 };
@@ -78,31 +82,58 @@ export async function install(id) {
   const panel = document.querySelector('#panel-right');
   const host = add(panel, 'div');
   host.className = 'panel-body review-analyses';
-  add(host, 'p', 'Single-source review: these analyses use the fictional example or the Match calls CSV and its timeline, not the synchronized source-review selection.');
+  add(host, 'p', 'Single-source review · Call timeline').className = 'review-context';
   const panes = Object.fromEntries(['sector-usage','links','device-comparison'].map(key => {
     const pane = add(host, 'div');
     pane.id = `review-${key}`;
     return [key,pane];
   }));
   const sectorPane = panes['sector-usage'];
-  const mapHelp = add(sectorPane,'p');
+  const sectorOutput = add(sectorPane,'div');
+  const mapCard = add(sectorPane,'section');
+  mapCard.className = 'review-card';
+  add(mapCard,'h3','2D overlay');
+  const mapHelp = add(mapCard,'p');
   mapHelp.setAttribute('role','status');
-  const mapKey = add(sectorPane,'p','2D map key: blue fill = selected starts; stronger fill = more (up to 5+); dashed gold = comparison only. Comparison totals and raw changes are in the table.');
-  const zoom = button(sectorPane,'Show mapped sectors in 2D',async () => {
+  const mapKey = add(mapCard,'ul');
+  mapKey.className = 'review-map-key';
+  for (const [count, label] of [
+    [1,'Blue: 1 selected start'],
+    [5,'Deep blue: 5+ selected starts'],
+    [0,'Dashed gold: comparison only']
+  ]) {
+    const item = add(mapKey,'li');
+    if (!count) item.dataset.comparisonOnly = '';
+    const swatch = add(item,'span');
+    swatch.setAttribute('aria-hidden','true');
+    swatch.dataset.symbol = count ? 'selected' : 'comparison';
+    swatch.style.setProperty('--sector-outline',count ? selectedOutline : comparisonOutline);
+    swatch.style.setProperty('--sector-fill',`rgba(${(count ? selectedFill(count) : [255,191,66,.10]).join(',')})`);
+    add(item,'span',label);
+  }
+  const zoom = button(mapCard,'Zoom to sectors',async () => {
     if (!overlay.graphics.length) return;
     workspace.closeScene();
-    try { await view.goTo({target:overlay.graphics.toArray()},{animate:false}); }
-    catch (error) { if (error.name !== 'AbortError' && active === 'sector-usage' && overlay.graphics.length) mapHelp.textContent='Could not zoom to the overlay. Pan or zoom in the 2D map.'; }
+    try {
+      await view.goTo({target:overlay.graphics.toArray()},{animate:false});
+      if (active === 'sector-usage' && matchMedia('(max-width: 1020px)').matches) {
+        document.querySelector('#analysis-map').scrollIntoView({block:'nearest'});
+      }
+    }
+    catch (error) { if (error.name !== 'AbortError' && active === 'sector-usage' && overlay.graphics.length) mapHelp.textContent='Could not zoom to sectors.'; }
   });
-  const sectorOutput = add(sectorPane,'div');
   const records = add(sectorPane,'section');
   records.id = 'sector-source-records';
-  const association = add(panes.links,'label');
-  const confirm = add(association,'input');
-  confirm.type = 'checkbox';
-  association.append(' For this CSV, I checked the provider documentation and confirmed the mapped subscriber and destination values are the two recorded endpoints.');
+  records.className = 'review-card';
   const linkScope = add(panes.links,'p');
-  const links = createCommunicationLinksUI(panes.links,{ formatTime:formatDisplayTime, recordedPairs:true });
+  linkScope.className = 'review-note';
+  const association = add(panes.links,'div');
+  association.className = 'review-card';
+  const label = add(association,'calcite-label');
+  label.setAttribute('layout','inline');
+  const confirm = add(label,'calcite-checkbox');
+  label.append('I confirm from provider documentation that the mapped subscriber and destination are the two recorded endpoints.');
+  const links = createCommunicationLinksUI(panes.links,{ formatTime:formatDisplayTime, recordedPairs:true, embedded:true });
   const devicePane = panes['device-comparison'];
   const deviceHelp = add(devicePane,'p');
   const deviceListeners = new Set();
@@ -116,15 +147,16 @@ export async function install(id) {
     if (state.caseKey !== caseKey || active !== 'sector-usage') return;
     const rows = rowRefs.map(ref=>rowIndex.get(ref)).filter(Boolean);
     records.replaceChildren();
-    const heading = add(records,'h4',`${sectorId} · ${period === 'comparison' ? 'Comparison-period' : 'Selected-window'} source records`);
+    const heading = add(records,'h3',`${sectorId} · ${period === 'comparison' ? 'Comparison' : 'Selected'} records`);
     heading.tabIndex = -1;
-    add(records,'p',`${formatDisplayTime(window.startMs)} – ${formatDisplayTime(window.endMs)} · ${rows.length} source rows${state.fictional?' · Fictional example':''}. Opening these records does not change the timeline.`);
+    add(records,'p',`${formatDisplayTime(window.startMs)} – ${formatDisplayTime(window.endMs)}`);
     const list = add(records,'ol');
     const nav = add(records,'div');
-    const prev = button(nav,'Previous records',()=>paint(page-1));
+    nav.className = 'review-pager';
+    const prev = button(nav,'Previous records',()=>{paint(page-1); if (prev.disabled) next.focus();});
     const count = add(nav,'span');
     count.setAttribute('role','status');
-    const next = button(nav,'Next records',()=>paint(page+1));
+    const next = button(nav,'Next records',()=>{paint(page+1); if (next.disabled) prev.focus();});
     const pageSize = 15;
     let page;
     function paint(index) {
@@ -134,7 +166,7 @@ export async function install(id) {
       for (const row of rows.slice(page*pageSize,(page+1)*pageSize)) {
         const item = add(list,'li');
         add(item,'strong',`${state.fictional?'Example record':'CSV record'} ${row.row} · ${formatDisplayTime(row.ts)}`);
-        add(item,'div',`Reported sector: ${row.cell} · Subscriber: ${row.sub} · Mapped destination: ${row.dest || 'Not supplied'}`);
+        add(item,'div',`Reported sector: ${row.cell} · Subscriber: ${row.sub} · Mapped destination: ${row.dest || '—'}`);
         const original = state.originals?.[row.row-2];
         if (original) {
           const details = add(item,'details');
@@ -145,19 +177,20 @@ export async function install(id) {
       }
       prev.disabled = page === 0;
       next.disabled = (page+1)*pageSize >= rows.length;
-      count.textContent = ` ${page+1} / ${Math.max(1,Math.ceil(rows.length/pageSize))} `;
+      count.textContent = `Page ${page+1} of ${Math.max(1,Math.ceil(rows.length/pageSize))}`;
     }
     nav.hidden = rows.length <= pageSize;
     paint(0);
     heading.focus();
   }
   const sectors = mountSectorUsage(sectorOutput,{
-    getSnapshot:()=>state, formatTime:formatDisplayTime, onDrillDown:drillDown,
+    getSnapshot:()=>state, formatTime:formatDisplayTime, onDrillDown:drillDown, embedded:true, afterScope:mapCard,
     onSummary(summary) {
       records.replaceChildren();
       clearOverlay();
-      mapHelp.textContent='No sector usage overlay for the current source and window.';
+      mapCard.hidden = true;
       if (active !== 'sector-usage' || !summary) return;
+      mapCard.hidden = false;
       const mapped = [];
       for (const group of summary.sectors) {
         const rows = [...group.selectedRefs,...(group.comparisonRefs ?? [])].map(ref=>rowIndex.get(ref));
@@ -170,17 +203,18 @@ export async function install(id) {
         const n = group.selectedCount;
         mapped.push(new Graphic({geometry:shape,
           attributes:{sectorId:group.sectorId,selectedCount:n,comparisonCount:group.comparisonCount},
-          symbol:n ? {type:'simple-fill',color:[61,131,255,0.26 + 0.11 * Math.min(4,n-1)],outline:{color:'#6ea9ff',width:2}} :
-            {type:'simple-fill',color:[255,191,66,0.10],outline:{color:'#ffbf42',width:2,style:'dash'}}}));
+          symbol:n ? {type:'simple-fill',color:selectedFill(n),outline:{color:selectedOutline,width:2}} :
+            {type:'simple-fill',color:[255,191,66,0.10],outline:{color:comparisonOutline,width:2,style:'dash'}}}));
       }
       overlay.addMany(mapped);
       zoom.disabled = mapKey.hidden = !mapped.length;
+      mapKey.querySelector('[data-comparison-only]').hidden = !summary.comparison;
       const skipped = summary.sectors.length - mapped.length;
-      mapHelp.textContent = `${mapped.length} sector IDs on the 2D overlay · ${skipped} counts only. ${skipped?'IDs without unique, corroborating geometry are not painted. ':''}Polygons are modeled coverage, not verified device locations.`;
+      mapHelp.textContent = `${mapped.length} mapped${skipped ? ` · ${skipped} table only (no confirmed geometry match)` : ''}`;
     }
   });
   const device = mountDeviceComparison(devicePane,{
-    followTimeline:true,
+    followTimeline:true, formatTime:formatDisplayTime,
     getSnapshot:()=>state.rows?.length ? {...state,caseId:`session-${state.caseKey}`,revision} : null,
     subscribe(listener){deviceListeners.add(listener);return ()=>deviceListeners.delete(listener);}
   });
@@ -188,12 +222,12 @@ export async function install(id) {
   function updateLinks() {
     const { selectedWindow:w, rows, fictional, hasDestination } = state;
     association.hidden = fictional || !rows?.length || !hasDestination;
-    linkScope.textContent = !rows?.length ? 'Load the fictional example or validate a CSV.' : !fictional && !hasDestination ?
-      'No destination column was mapped. Review the call parameters and revalidate to provide a documented endpoint column.' :
-      `${fictional ? 'Fictional example · ' : ''}${w ? `${formatDisplayTime(w.startMs)} – ${formatDisplayTime(w.endMs)} (inclusive)` : 'No selected timeline window.'}`;
-    links.update({rows, fictional, endpointsConfirmed:hasDestination && confirm.checked, range:w && [w.startMs,w.endMs]});
+    linkScope.textContent = !rows?.length ? 'Load the example or validate a call CSV.' : !fictional && !hasDestination ?
+      'Map a documented destination in Match calls and revalidate.' :
+      `${fictional ? 'Fictional example · ' : ''}${w ? `${formatDisplayTime(w.startMs)} – ${formatDisplayTime(w.endMs)} (inclusive)` : 'Select a timeline window.'}`;
+    links.update({rows, fictional, endpointsConfirmed:hasDestination && confirm.checked, range:w && [w.startMs,w.endMs], showConfirmationPrompt:!association.hidden});
   }
-  confirm.onchange = updateLinks;
+  confirm.addEventListener('calciteCheckboxChange',updateLinks);
   function sync(force=false) {
     const next = workspace.analysisSnapshot();
     const sourceChanged = state.caseKey !== next.caseKey || sourceRows !== next.rows;
@@ -218,12 +252,12 @@ export async function install(id) {
     if (sourceChanged || windowChanged) {
       revision++;
       deviceListeners.forEach(listener=>listener());
-      deviceHelp.textContent = state.fictional ? 'Fictional example: compare 555-0101 with 555-0102. Two LAB-A-N assignments are verified within this constructed fixture only.' :
-        'Uploaded records have no independently verified sector assignments in this app. Compare the two timelines and reported IDs; no same-sector leads are computed.';
+      deviceHelp.className = 'review-note';
+      deviceHelp.textContent = state.fictional ? 'Fictional example: 555-0101 and 555-0102.' : '';
     }
   }
   const unsubscribe = workspace.subscribeAnalysis(()=>sync());
-  const zoneListener = () => sync(true);
+  const zoneListener = () => {sync(true); device.updateDisplayTime();};
   window.addEventListener(displayTimeChange,zoneListener);
   function show(kind) {
     active = Object.hasOwn(panes,kind) ? kind : null;

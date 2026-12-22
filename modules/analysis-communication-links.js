@@ -63,7 +63,7 @@ const defaultFormatTime = ts => new Date(ts).toISOString();
  * Omission clears prior results.
  * destroy() removes only this instance. No subscriptions or network requests.
  */
-export function createCommunicationLinksUI(container, { formatTime = defaultFormatTime, recordedPairs = false } = {}) {
+export function createCommunicationLinksUI(container, { formatTime = defaultFormatTime, recordedPairs = false, embedded = false } = {}) {
   const doc = container.ownerDocument;
   function el(parent, tag, text) {
     const node = doc.createElement(tag);
@@ -79,9 +79,9 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
   }
   function table(parent, caption, columns) {
     const outer = el(parent, 'div');
-    outer.style.overflowX = 'auto';
+    outer.className = 'review-table-wrap';
     const node = el(outer, 'table');
-    node.style.cssText = 'width:100%;text-align:start;border-spacing:4px';
+    node.className = 'review-table';
     el(node, 'caption', caption);
     const header = el(el(node, 'thead'), 'tr');
     for (const column of columns) el(header, 'th', column).scope = 'col';
@@ -96,7 +96,7 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
     const total = Math.ceil(length / pageSize);
     if (total <= 1) return;
     const bar = el(parent, 'div');
-    bar.style.cssText = 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center';
+    bar.className = 'review-pager';
     function step(delta) {
       const controls = go(page + delta);
       const primary = delta > 0 ? controls.next : controls.prev;
@@ -104,7 +104,7 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
       (primary.disabled ? fallback : primary).focus();
     }
     const prev = button(bar, `Previous ${label}`, () => step(-1));
-    el(bar, 'span', `Page ${page + 1} of ${total}`);
+    el(bar, 'span', `Page ${page + 1} of ${total}`).setAttribute('role','status');
     const next = button(bar, `Next ${label}`, () => step(1));
     prev.disabled = page === 0;
     next.disabled = page + 1 === total;
@@ -113,16 +113,18 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
   const root = el(container, 'section');
   root.className = 'communication-links';
   root.setAttribute('aria-label', 'Communication links');
-  root.style.cssText = 'min-width:0;overflow-wrap:anywhere';
-  const heading = el(root, 'h3', 'Communication links');
-  heading.tabIndex = -1;
+  const focusTarget = embedded ? root : el(root, 'h3', 'Communication links');
+  focusTarget.tabIndex = -1;
   const connector = recordedPairs ? '—' : '→';
-  el(root, 'p', recordedPairs ? 'Undirected associations between identifiers recorded together. No caller, recipient, identity, or relationship is inferred. Counts are source rows, not unique calls.' : 'Fictional data only. Counts are source records, not unique calls, people, or relationships. Only records with known direction and both endpoints form links.');
+  el(root, 'p', recordedPairs ? 'Counts are source rows, not unique calls. Pairs do not establish direction, identity, or relationships.' : 'Fictional data only. Directed links count rows with two endpoints, not unique calls.').className = 'review-note';
   const status = el(root, 'p');
   status.setAttribute('role', 'status');
+  status.className = 'review-summary';
   const overview = el(root, 'div');
   const listing = el(root, 'div');
   const details = el(root, 'div');
+  details.className = 'review-card';
+  if (embedded) details.id = 'recorded-link-rows';
   const selectionStatus = el(root, 'p');
   selectionStatus.setAttribute('role', 'status');
   // Keep the live region in the accessibility tree without adding a duplicate
@@ -144,8 +146,7 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
     recordPage = page;
     details.replaceChildren();
     if (!selected) return;
-    el(details, 'h4', `${selected.from} ${connector} ${selected.to}: ${selected.count} records`);
-    const body = table(details, 'Records for selected link (earliest first)', ['Start time', 'Source record', 'Subscriber', recordedPairs ? 'Mapped other endpoint' : 'Direction relative to subscriber']);
+    const body = table(details, `Records: ${selected.from} ${connector} ${selected.to}`, ['Start', 'Source row', 'Subscriber', recordedPairs ? 'Mapped endpoint' : 'Direction']);
     for (const row of selected.records.slice(page * pageSize, (page + 1) * pageSize)) {
       const tr = el(body, 'tr');
       for (const value of [formatTime(row.ts), Number.isInteger(row.row) ? row.row : '—', row.sub, recordedPairs ? row.dest : row.direction.trim().toLowerCase()]) cell(tr, value);
@@ -156,18 +157,19 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
     selected = selected?.id === link.id ? undefined : link;
     syncSelection();
     renderDetails(0);
-    selectionStatus.textContent = selected ? `Showing ${link.count} records for ${link.from} ${connector} ${link.to} below the links table.` : 'Link details closed.';
+    selectionStatus.textContent = selected ? `Records open for ${link.from} ${connector} ${link.to}.` : 'Link details closed.';
   }
   function renderList(page) {
     linkPage = page;
     listing.replaceChildren();
     linkControls.clear();
-    const body = table(listing, recordedPairs ? 'All recorded associations (by row count)' : 'All directed links (by record count)', recordedPairs ? ['ID 1', 'ID 2', 'Records', 'Details'] : ['From', 'To', 'Records', 'Details']);
+    const body = table(listing, recordedPairs ? 'Recorded pairs' : 'Directed links', recordedPairs ? ['ID 1', 'ID 2', 'Records', 'Details'] : ['From', 'To', 'Records', 'Details']);
     for (const link of links.slice(page * pageSize, (page + 1) * pageSize)) {
       const tr = el(body, 'tr');
       cell(tr, link.from); cell(tr, link.to); cell(tr, link.count);
       const control = button(cell(tr), 'Records', () => select(link));
       control.setAttribute('aria-label', `Records for ${link.from} ${connector} ${link.to} (${link.count})`);
+      if (embedded) control.setAttribute('aria-controls','recorded-link-rows');
       linkControls.set(link.id, control);
     }
     syncSelection();
@@ -179,8 +181,9 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
   // analysis or access to records: the table always contains every link.
   function renderGraph() {
     const shown = links.slice(0, graphLimit);
+    overview.className = 'review-card review-network';
     el(overview, 'h4', 'Network');
-    el(overview, 'p', `Showing ${shown.length} of ${links.length} ${recordedPairs ? 'undirected associations. Left/right placement has no meaning. Select a line' : 'directed links. Select an arrow'} for records. The table lists every link.`);
+    if (shown.length < links.length) el(overview, 'p', `Top ${shown.length} of ${links.length}`);
     const origins = [...new Set(shown.map(l => l.from))];
     const destinations = [...new Set(shown.map(l => l.to))];
     const height = 48 + 30 * Math.max(origins.length, destinations.length);
@@ -190,19 +193,19 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
       parent.append(node);
       return node;
     }
-    const svg = svgEl(overview, 'svg', { viewBox: `0 0 460 ${height}`, role: 'group', 'aria-label': recordedPairs ? 'Undirected recorded association network' : 'Directed link network, from left to right' });
-    svg.style.cssText = 'display:block;width:100%;max-width:36rem';
+    const svg = svgEl(overview, 'svg', { viewBox: `0 0 280 ${height}`, role: 'group', 'aria-label': recordedPairs ? 'Undirected recorded association network' : 'Directed link network, from left to right' });
+    svg.style.cssText = 'display:block;width:100%';
     const y = index => 42 + index * 30;
     for (const link of shown) {
       const a = y(origins.indexOf(link.from)), b = y(destinations.indexOf(link.to));
-      const d = `M 144 ${a} C 210 ${a} 245 ${b} 310 ${b}`;
-      const control = svgEl(svg, 'g', { role: 'button', tabindex: 0, 'aria-label': `${link.from} ${connector} ${link.to}, ${link.count} records` });
+      const d = `M 109 ${a} C 130 ${a} 150 ${b} 171 ${b}`;
+      const control = svgEl(svg, 'g', { role: 'button', tabindex: 0, 'aria-label': `${link.from} ${connector} ${link.to}, ${link.count} ${link.count === 1 ? 'record' : 'records'}` });
       control.style.cursor = 'pointer';
       const title = svgEl(control, 'title', {});
       title.textContent = `${link.from} ${connector} ${link.to} (${link.count})`;
       svgEl(control, 'path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 18, 'pointer-events': 'stroke' });
-      const path = svgEl(control, 'path', { d, fill: 'none', stroke: 'currentColor', class: 'communication-link-line', 'pointer-events': 'none' });
-      if (!recordedPairs) svgEl(control, 'path', { d: `M 302 ${b - 4} L 310 ${b} L 302 ${b + 4}`, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'pointer-events': 'none' });
+      const path = svgEl(control, 'path', { d, fill: 'none', stroke: 'currentColor', class: 'communication-link-line', 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' });
+      if (!recordedPairs) svgEl(control, 'path', { d: `M 163 ${b - 4} L 171 ${b} L 163 ${b + 4}`, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'pointer-events': 'none' });
       control.addEventListener('click', () => select(link));
       control.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -213,20 +216,20 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
       control.addEventListener('blur', () => path.removeAttribute('stroke-dasharray'));
       graphControls.set(link.id, control);
     }
-    for (const [ids, x, label] of [[origins, 138, recordedPairs ? 'ID 1' : 'From'], [destinations, 316, recordedPairs ? 'ID 2' : 'To']]) {
+    for (const [ids, x, label] of [[origins, 103, recordedPairs ? 'ID 1' : 'From'], [destinations, 177, recordedPairs ? 'ID 2' : 'To']]) {
       const labelAt = (text, yy, size) => {
         svgEl(svg, 'text', { x, y: yy, fill: 'currentColor', 'font-size': size, 'aria-hidden': 'true',
-          'text-anchor': x === 138 ? 'end' : 'start', 'pointer-events': 'none' }).textContent = text;
+          'text-anchor': x === 103 ? 'end' : 'start', 'pointer-events': 'none' }).textContent = text;
       };
       labelAt(label, 16, 16);
-      ids.forEach((id, index) => labelAt(id.length > 16 ? `${id.slice(0, 15)}…` : id, y(index) + 4, 13));
+      ids.forEach((id, index) => labelAt(id.length > 10 ? `${id.slice(0, 8)}…` : id, y(index) + 4, 13));
     }
   }
 
-  function update({ rows, range, fictional, endpointsConfirmed = false } = {}) {
+  function update({ rows, range, fictional, endpointsConfirmed = false, showConfirmationPrompt = !embedded } = {}) {
     if (destroyed) return;
     const focused = doc.activeElement;
-    const hadFocus = root.contains(focused) && focused !== heading;
+    const hadFocus = root.contains(focused) && focused !== focusTarget;
     const focusedKey = controls => [...controls].find(([, node]) => node === focused)?.[0];
     const graphFocus = hadFocus ? focusedKey(graphControls) : undefined;
     const listFocus = hadFocus ? focusedKey(linkControls) : undefined;
@@ -235,16 +238,21 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
     graphControls.clear(); linkControls.clear();
     selectionStatus.textContent = '';
     links = []; selected = undefined;
-    if (recordedPairs && fictional !== true && !endpointsConfirmed) status.textContent = 'Confirm both endpoint mappings for this source to show undirected associations.';
-    else if (!recordedPairs && fictional !== true) status.textContent = 'Load fictional call records to view communication links.';
-    else if (!Array.isArray(rows) || !isRange(range)) status.textContent = 'The selected timeline range or normalized records are unavailable.';
+    if (recordedPairs && fictional !== true && !endpointsConfirmed) status.textContent = showConfirmationPrompt ? 'Confirm both endpoints to see pairs.' : '';
+    else if (!recordedPairs && fictional !== true) status.textContent = 'Load fictional call records.';
+    else if (!Array.isArray(rows) || !isRange(range)) status.textContent = 'Call records or timeline unavailable.';
     else {
       const analysis = analyzeCommunicationLinks(rows, range, { recordedPairs });
       const c = analysis.counts;
       links = analysis.links;
-      status.textContent = `${c.inRange} records in range · ${c.linked} linked · ${links.length} ${recordedPairs ? 'undirected associations · direction not evaluated' : `directed links · ${c.unknownDirection} unknown direction`} · ${c.missingEndpoint} missing endpoint` +
-        (c.invalidTimestamp ? ` · ${c.invalidTimestamp} invalid timestamps excluded before range filtering` : '') +
-        (!links.length ? recordedPairs ? '. No recorded associations in this range.' : '. No directed links in this range.' : '.');
+      const kind = recordedPairs ? (links.length === 1 ? 'pair' : 'pairs') : (links.length === 1 ? 'directed link' : 'directed links');
+      status.textContent = [
+        links.length ? `${links.length} ${kind}` : recordedPairs ? 'No recorded pairs' : 'No directed links',
+        `${c.inRange} ${c.inRange === 1 ? 'row' : 'rows'} in range`,
+        !recordedPairs && c.unknownDirection && `${c.unknownDirection} unknown direction`,
+        c.missingEndpoint && `${c.missingEndpoint} rows missing an endpoint`,
+        c.invalidTimestamp && `${c.invalidTimestamp} invalid times (all rows)`
+      ].filter(Boolean).join(' · ');
       if (links.length) {
         selected = links.find(link => link.id === previous);
         renderGraph();
@@ -253,7 +261,7 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
       }
     }
     if (!links.length) linkPage = recordPage = 0;
-    if (hadFocus) (graphControls.get(graphFocus) ?? linkControls.get(listFocus) ?? heading).focus();
+    if (hadFocus) (graphControls.get(graphFocus) ?? linkControls.get(listFocus) ?? focusTarget).focus();
   }
   update();
   return {

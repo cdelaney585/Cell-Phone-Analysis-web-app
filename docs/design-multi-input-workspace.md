@@ -1,8 +1,8 @@
 # Multi-input case workspace: engineering design proposal
 
-**Status:** Proposed; not an implementation or a verified service contract. This
-document is self-contained and can be reviewed independently of the unmerged
-product roadmap.
+**Status: Archived design.** The experimental multi-input workflow was removed
+from the app. This document preserves the design for historical reference; it
+is not a current feature, roadmap commitment, or verified service contract.
 
 ## Context and outcome
 

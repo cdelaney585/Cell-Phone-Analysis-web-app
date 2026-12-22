@@ -1,18 +1,10 @@
 # Design proposal: synchronized multi-source review
 
-**Status:** Design proposal with partial implementation. This proposal
-incorporates the P1-4 multi-input and P1-5 review outcomes without requiring a
-companion roadmap change. P1-3's event-centric window and P0-1's interpretation
-safeguards remain applicable.
-
-**Implementation update:** Multi-input support now exists. Source-row review,
-inclusion and a shared inclusive window are implemented; synchronized 2D/3D,
-record-to-feature selection, multi-source charts and reporting are not.
-The current service does not establish output-to-row lineage or a common 3D
-time basis. The implementation hides multi-input map layers while review is
-open and identifies the remaining map, timeline and charts as separate legacy
-or reference views. The remainder of this document describes the broader design
-and acceptance goals, not features already delivered.
+**Status: Archived design.** The experimental synchronized source-row review
+and its multi-input prerequisite were removed from the app. The prototype
+covered record inclusion and a shared time window, not synchronized 2D/3D,
+record-to-feature selection, charts, or reporting. The design below is retained
+for historical reference, not as a description of current functionality.
 
 ## Outcome and boundaries
 

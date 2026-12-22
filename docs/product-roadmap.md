@@ -12,6 +12,11 @@ The U.S. Supreme Court's [*Carpenter v. United States* opinion](https://www.supr
 
 ## Investigative workflow and current app
 
+The workflow uses one tower inventory and one call file at a time. The
+experimental multi-input workspace and synchronized source-row review are not
+part of the current app. Ordinary timeline, records, and the three right-rail
+analyses use the active call source.
+
 | Workflow | Current app evidence | Gap or decision to validate |
 | --- | --- | --- |
 | Receive authorized records and tower inventories; preserve originals and source context | The browser accepts user-selected CSV files; [README](../README.md#run-the-tools) describes expected inputs. | No documented evidence inventory, immutable original, authority record, or durable chain of custody. File selection alone is not evidence preservation. |

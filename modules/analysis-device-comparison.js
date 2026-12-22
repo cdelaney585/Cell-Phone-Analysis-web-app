@@ -6,9 +6,9 @@ export const deviceComparisonLimits = Object.freeze({
 });
 
 export const deviceComparisonCaveats = Object.freeze([
-  'Lead only: nearby call starts on the same verified sector do not establish a meeting, co-location, communication, or anyone’s identity. Sector coverage can be broad, overlap, or change; unrelated records can share a sector.',
-  'Missing records, timestamps, identifiers, or verified sector assignments can hide possible matches. No leads is not evidence of absence. Timestamp interpretation and the dated inventory should be checked against the source.',
-  'The comparison uses reported call starts only, not call duration or continuous presence. Duplicate source rows can inflate pair counts. A subscriber line is not necessarily a device or a person.'
+  'Sectors can be broad, overlap, or change. A shared sector does not show communication or identity.',
+  'Missing data can hide leads. Check timestamps and inventory dates against the source.',
+  'Starts do not show duration or presence. Duplicates can inflate counts. A line does not identify a device or person.'
 ]);
 
 const nonblank = value => typeof value === 'string' && value.trim().length > 0;
@@ -43,13 +43,13 @@ export function compareDevices(snapshot, request) {
   const { caseId, leftId, rightId, fromMs, toMs, maxGapMs } = request ?? {};
   if (caseId !== snapshot.caseId) throw new Error('The requested case is not active.');
   if (!nonblank(leftId) || !nonblank(rightId) || leftId === rightId) {
-    throw new Error('Enter two distinct subscriber identifiers.');
+    throw new Error('Enter two different subscriber IDs.');
   }
   if (!epoch(fromMs) || !epoch(toMs) || toMs < fromMs || toMs - fromMs > deviceComparisonLimits.windowMs) {
-    throw new Error('Enter an ordered UTC time window of at most 31 days.');
+    throw new Error('Use ordered UTC times within 31 days.');
   }
   if (!Number.isSafeInteger(maxGapMs) || maxGapMs < 0 || maxGapMs > deviceComparisonLimits.startGapMs) {
-    throw new Error('Set a call-start gap from 0 to 60 minutes.');
+    throw new Error('Set a start gap of 0–60 min.');
   }
   const left = { id: leftId, events: [], missingTime: 0, unverifiedSector: 0 };
   const right = { id: rightId, events: [], missingTime: 0, unverifiedSector: 0 };
@@ -76,7 +76,7 @@ export function compareDevices(snapshot, request) {
   }
   for (const side of sides.values()) {
     if (!side.events.length && !side.missingTime && !snapshot.rows.some(row => row?.sub === side.id)) {
-      throw new Error('An identifier does not exactly match a validated subscriber in this case.');
+      throw new Error('A subscriber ID does not match these records.');
     }
     side.events.sort((a, b) => a.ts - b.ts || a.index - b.index);
   }
@@ -137,36 +137,56 @@ export function mountDeviceComparison(container, context) {
   };
   const root = add(container, 'section');
   root.className = 'device-comparison';
-  add(root, 'h3', 'Same-case line comparison');
-  add(root, 'p', 'Enter two distinct, exact subscriber identifiers from the active case. Both timelines use one inclusive window (up to 31 days).');
+  if (!context.followTimeline) add(root, 'h3', 'Same-case line comparison');
   const form = add(root, 'form');
   form.autocomplete = 'off';
   form.noValidate = true;
   const fields = add(form, 'fieldset');
-  add(fields, 'legend', 'Comparison inputs');
+  const formatTime = context.formatTime ?? utc;
+  const addTime = (parent, ts) => {
+    const time = add(parent,'time',formatTime(ts));
+    time.dateTime = utc(ts);
+    time.dataset.displayTime = ts;
+  };
+  const updateDisplayTime = () => {
+    for (const time of root.querySelectorAll('time[data-display-time]')) {
+      time.textContent = formatTime(Number(time.dataset.displayTime));
+    }
+  };
+  add(fields, 'legend', 'Subscribers');
   const field = (label, type = 'text') => {
     const wrapper = add(fields, 'label', label);
-    wrapper.style.display = 'block';
+    wrapper.className = 'review-field';
     const input = add(wrapper, 'input');
     input.type = type;
     input.required = true;
     input.spellcheck = false;
-    input.style.cssText = 'display:block;max-width:100%;box-sizing:border-box';
+    input.autocapitalize = 'none';
     return input;
   };
   const left = field('Subscriber A');
   const right = field('Subscriber B');
   const from = field('From (UTC)');
   const to = field('To (UTC)');
-  const gap = field('Maximum difference between starts (whole minutes)', 'number');
+  const windowText = add(fields,'p');
+  windowText.className = 'review-note';
+  windowText.hidden = !context.followTimeline;
+  if (context.followTimeline) from.parentElement.hidden = to.parentElement.hidden = true;
+  const gap = field('Max start gap (min)', 'number');
   gap.min = '0'; gap.max = '60'; gap.step = '1'; gap.defaultValue = '5';
-  const submit = add(fields, 'button', 'Compare selected lines');
+  const submit = add(fields, 'button', 'Compare');
   submit.type = 'submit';
+  submit.className = 'review-primary';
   const status = add(root, 'p');
   status.setAttribute('role', 'status');
+  status.className = 'review-summary';
   const output = add(root, 'div');
-  add(root, 'h4', 'Limitations');
-  const caveats = add(root, 'ul');
+  output.className = 'device-comparison-results';
+  const limitations = add(root, 'details');
+  limitations.className = 'review-card';
+  add(limitations, 'summary', 'Limits');
+  add(limitations, 'p', 'No candidates does not rule out co-location.');
+  const caveats = add(limitations, 'ul');
   for (const caveat of deviceComparisonCaveats) add(caveats, 'li', caveat);
 
   let current, destroyed = false;
@@ -177,6 +197,7 @@ export function mountDeviceComparison(container, context) {
     if (!context.followTimeline) form.reset();
     fields.disabled = true;
     current = null;
+    windowText.textContent = '';
     try {
       const snapshot = context.getSnapshot();
       if (context.followTimeline && (snapshot?.caseId == null || snapshot.caseId !== previous?.caseId)) form.reset();
@@ -184,7 +205,7 @@ export function mountDeviceComparison(container, context) {
       if (snapshot.revision == null) throw new Error();
       const identifiers = new Set(snapshot.rows.map(row => row?.sub).filter(nonblank));
       if (identifiers.size < 2) {
-        status.textContent = 'Fewer than two subscriber identifiers are available in this case.';
+        status.textContent = 'At least two subscriber IDs are needed.';
         return;
       }
       if (context.followTimeline) {
@@ -192,48 +213,65 @@ export function mountDeviceComparison(container, context) {
         from.readOnly = to.readOnly = true;
         from.value = epoch(startMs) ? utc(startMs) : '';
         to.value = epoch(endMs) ? utc(endMs) : '';
+        if (from.value && to.value) {
+          windowText.append('Timeline: ');
+          addTime(windowText,startMs);
+          windowText.append(' – ');
+          addTime(windowText,endMs);
+          windowText.append(' (inclusive)');
+        }
         if (!from.value || !to.value || endMs - startMs > deviceComparisonLimits.windowMs) {
-          status.textContent = 'Select a timeline window of at most 31 days.';
+          status.textContent = 'Select a timeline window ≤31 days.';
           return;
         }
       }
       current = { ...snapshot };
       fields.disabled = false;
-      status.textContent = context.followTimeline ? 'Enter both identifiers to compare in the selected timeline window.' : 'Ready. Enter both identifiers and an explicit UTC window.';
+      status.textContent = context.followTimeline && snapshot.fictional === false ? 'No verified sector assignments. Timelines only.' : '';
     } catch {
       form.reset();
-      status.textContent = 'No validated comparison inputs are available for the active case.';
+      status.textContent = 'Load the example or validate a call CSV.';
     }
   }
 
   const sectorText = sector => `${sector.carrierId} / ${sector.inventoryId} / ${sector.sectorId}`;
-  const eventText = event => `${utc(event.ts)}${event.sourceRow == null ? '' : ` · CSV row ${event.sourceRow}`}`;
+  const addEvent = (parent, event) => {
+    addTime(parent,event.ts);
+    if (event.sourceRow != null) parent.append(` · Row ${event.sourceRow}`);
+  };
   function renderTimeline(parent, side, title) {
     const pane = add(parent, 'section');
-    pane.style.cssText = 'min-width:0;overflow-wrap:anywhere';
+    pane.className = 'review-card';
     add(pane, 'h4', `${title}: ${side.id}`);
-    add(pane, 'p', `${side.events.length} in window · ${side.unverifiedSector} without a verified sector · ${side.missingTime} excluded with missing or invalid times (any date).`);
-    if (!side.events.length) { add(pane, 'p', 'No usable starts in this window.'); return; }
+    const counts = [
+      side.events.length ? `${side.events.length} ${side.events.length === 1 ? 'start' : 'starts'}` : 'No starts in window',
+      side.unverifiedSector && `${side.unverifiedSector} unverified`,
+      side.missingTime && `${side.missingTime} invalid or missing times (all dates)`
+    ].filter(Boolean);
+    add(pane, 'p', counts.join(' · '));
+    if (!side.events.length) return;
     const list = add(pane, 'ol');
     const pageSize = 20;
     const pages = Math.ceil(side.events.length / pageSize);
     let page = 0;
     const nav = add(pane, 'div');
+    nav.className = 'review-pager';
     const prev = add(nav, 'button', 'Previous');
     const next = add(nav, 'button', 'Next');
     prev.type = next.type = 'button';
     prev.setAttribute('aria-label', `Previous page for ${title}`);
     next.setAttribute('aria-label', `Next page for ${title}`);
-    const pageLabel = add(nav, 'p');
+    const pageLabel = add(nav, 'span');
     pageLabel.setAttribute('aria-live', 'polite');
     nav.hidden = pages === 1;
     const paint = () => {
       list.replaceChildren();
       list.start = page * pageSize + 1;
       for (const event of side.events.slice(page * pageSize, (page + 1) * pageSize)) {
-        const item = add(list, 'li', eventText(event));
+        const item = add(list, 'li');
+        addEvent(item,event);
         add(item, 'div', event.sector ? `Verified: ${sectorText(event.sector)}` :
-          `Sector not verified${event.reportedCell ? ` · reported cell ${event.reportedCell}` : ''}`);
+          `Unverified${event.reportedCell ? ` · reported cell ${event.reportedCell}` : ''}`);
       }
       pageLabel.textContent = `Page ${page + 1} of ${pages}`;
       prev.disabled = page === 0;
@@ -247,33 +285,36 @@ export function mountDeviceComparison(container, context) {
   function render(result) {
     const { left, right } = result;
     if (!left.events.length || !right.events.length) {
-      status.textContent = 'No sector comparison: one or both lines have no usable starts in this window.';
+      status.textContent = 'Both lines need starts in this window.';
+    } else if (left.events.length === left.unverifiedSector && right.events.length === right.unverifiedSector) {
+      status.textContent = 'No verified sector assignments. Timelines only.';
     } else if (left.events.length === left.unverifiedSector || right.events.length === right.unverifiedSector) {
-      status.textContent = 'No sector comparison: one or both timelines contain no verified sector assignments in this window.';
+      status.textContent = 'One line has no verified sector assignments. Timelines only.';
     } else {
-      status.textContent = result.leadCount ? `${result.leadCount} candidate record pair(s) — leads only.` :
-        'No same-sector leads from eligible records in this window.';
+      status.textContent = result.leadCount ? `${result.leadCount} candidate record ${result.leadCount === 1 ? 'pair' : 'pairs'} · Not proof of co-location.` :
+        'No same-sector candidates in this window.';
     }
-    add(output, 'p', `${utc(result.fromMs)} to ${utc(result.toMs)} · Maximum start gap: ${result.maxGapMs / 60000} min. Excluded ${result.missingIdentifier} record(s) without a subscriber identifier (in window or time unknown).`);
+    if (result.missingIdentifier) add(output, 'p', `${result.missingIdentifier} rows missing subscriber IDs (in window or time unknown).`);
+    if (!context.followTimeline) add(output, 'p', `${utc(result.fromMs)} to ${utc(result.toMs)} (inclusive).`);
     const columns = add(output, 'div');
-    columns.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
+    columns.className = 'review-timelines';
     renderTimeline(columns, result.left, 'Subscriber A');
     renderTimeline(columns, result.right, 'Subscriber B');
     if (!result.leadExamples.length) return;
     const details = add(output, 'details');
-    add(details, 'summary', `Candidate pairs (showing ${result.leadExamples.length} of ${result.leadCount}, ordered by A then B)`);
+    add(details, 'summary', `Candidate details${result.leadExamples.length < result.leadCount ? ` (first ${result.leadExamples.length})` : ''}`);
     const list = add(details, 'ol');
     for (const pair of result.leadExamples) {
       const item = add(list, 'li', `Verified sector: ${sectorText(pair.left.sector)} · Start gap: ${pair.gapMs / 1000} s`);
-      add(item, 'div', `A: ${eventText(pair.left)}`);
-      add(item, 'div', `B: ${eventText(pair.right)}`);
+      addEvent(add(item,'div','A: '),pair.left);
+      addEvent(add(item,'div','B: '),pair.right);
     }
-    details.style.overflowWrap = 'anywhere';
+    details.className = 'review-card';
   }
 
   form.oninput = () => {
     output.replaceChildren();
-    status.textContent = 'Inputs changed. Select Compare selected lines to review this window.';
+    status.textContent = 'Inputs changed. Compare again.';
   };
   form.onsubmit = event => {
     event.preventDefault();
@@ -286,7 +327,7 @@ export function mountDeviceComparison(container, context) {
       return;
     }
     try {
-      if (!gap.value || !Number.isInteger(gap.valueAsNumber)) throw new Error('Enter a whole number of minutes from 0 to 60.');
+      if (!gap.value || !Number.isInteger(gap.valueAsNumber)) throw new Error('Use whole minutes (0–60).');
       render(compareDevices(current, { caseId: current.caseId, leftId: left.value.trim(), rightId: right.value.trim(),
         fromMs: parseUtc(from.value), toMs: parseUtc(to.value), maxGapMs: gap.valueAsNumber * 60000 }));
     } catch (error) { status.textContent = error.message; }
@@ -295,7 +336,7 @@ export function mountDeviceComparison(container, context) {
   try { unsubscribe = context.subscribe(refresh); }
   catch (error) { root.remove(); throw error; }
   refresh();
-  return { refresh, destroy() {
+  return { refresh, updateDisplayTime, destroy() {
     if (destroyed) return;
     destroyed = true;
     current = null;

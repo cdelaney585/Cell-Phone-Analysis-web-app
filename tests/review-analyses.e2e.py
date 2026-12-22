@@ -41,7 +41,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def run(page, base):
+def route_fixture(page, base):
     def route(request):
         url = request.request.url
         if url == base + '/':
@@ -61,6 +61,10 @@ def run(page, base):
             request.abort()
 
     page.route('**/*', route)
+
+
+def run(page, base):
+    route_fixture(page, base)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     for path, result in (
@@ -91,75 +95,138 @@ def run(page, base):
         return page.evaluate('''() => Object.fromEntries(__esriMap.layers.find(l=>l.title==='Sector usage (review overlay)')
           .graphics.toArray().map(g=>[g.attributes.sectorId,[g.attributes.selectedCount,g.symbol.outline.style,g.geometry.type]]))''')
 
+    # Both retired entry points used to appear outside the four switched panels.
+    # Check the entire DOM (including hidden nodes), registered controllers and layers.
+    expect(page.locator('[class*="multi-input"], [class*="synchronized-review"]')).to_have_count(0)
+    for retired in ('Multi-input workspace', 'Synchronized source review (records)'):
+        expect(page.get_by_text(retired, exact=True)).to_have_count(0)
+    assert page.evaluate("""() => ['multi-input-workspace', 'synchronized-review']
+      .every(id => !Object.hasOwn(__app, id)) &&
+      !__esriMap.layers.some(layer => layer.title.startsWith('Multi-input '))""")
+
+    def workflow(key):
+        control = page.locator(f'[data-workflow="{key}"]')
+        control.click()
+        expect(control).to_have_attribute('aria-expanded', 'true')
+        panel = page.locator('#' + control.get_attribute('aria-controls'))
+        expect(panel).to_be_visible()
+        return panel
+
+    for key, steps in (
+        ('sites', ['1. Choose tower spreadsheet', '2. Select where the tower data is located',
+                   '3. Validate parameters', '4. Run tool']),
+        ('calls', ['1. Choose call spreadsheet', '2. Review and validate call parameters', '3. Run tool']),
+    ):
+        panel = workflow(key)
+        expect(panel.locator(':scope > .tower-step > :is(h3, summary)')).to_have_text(steps)
+        expect(panel.locator('input[type=file]')).to_have_count(1)
+
+    map_panel = workflow('map')
+    expect(map_panel.get_by_role('button', name='2D', exact=True)).to_have_attribute('aria-pressed', 'true')
+    three_d = map_panel.get_by_role('button', name='3D by time', exact=True)
+    expect(three_d).to_be_enabled()
+    expect(map_panel.locator('#show-call-labels')).to_be_visible()
+    expect(map_panel.locator('#analysis-layer-list')).to_be_visible()
+    # Verify the 3D control routes to the existing scene workflow without
+    # bringing up a SceneView that can depend on remote ground services.
+    expect(three_d).to_have_attribute('aria-controls', 'analysis-scene')
+    expect(page.locator('#analysis-scene')).to_have_attribute('inert', '')
+    page.evaluate("""() => {
+      const rail = __app['pages-analysis-rail'];
+      const show3D = rail.show3D;
+      rail.show3D = () => { rail.show3D = show3D; document.body.dataset.testSceneRequested = 'true'; };
+    }""")
+    three_d.click()
+    expect(page.locator('body')).to_have_attribute('data-test-scene-requested', 'true')
+
+    show('records')  # Ordinary record table follows the existing timeline.
+    timeline(0, 1)
+    expect(page.locator('#panel-right table:visible tbody tr')).to_have_count(2)
+    expect(page.locator('#panel-right')).to_contain_text('2 in range')
+    expect(page.locator('#panel-footer')).to_contain_text('2 records in range')
+
+    print_panel = workflow('explore')
+    title = 'Fictional test report'
+    print_panel.get_by_label('Report title').fill(title)
+    print_panel.get_by_label('Notes').fill('Fictional test note')
+    # Keep real report generation and map capture; only intercept the OS dialog.
+    page.evaluate('''() => {
+      const observer = new MutationObserver(() => {
+        const frame = document.querySelector('iframe[title="Printable case review"]');
+        if (!frame) return;
+        observer.disconnect();
+        frame.contentWindow.print = () => { frame.dataset.printed = 'true'; };
+      });
+      observer.observe(document.body, {childList:true});
+    }''')
+    print_panel.get_by_text('Print map & records', exact=True).click()
+    report = page.locator('iframe[title="Printable case review"]')
+    expect(report).to_have_attribute('data-printed', 'true', timeout=25000)
+    body = report.content_frame
+    expect(body.locator('h1')).to_have_text(title)
+    expect(body.locator('tbody tr')).to_have_count(2)
+    expect(body.get_by_text('Fictional test note', exact=True)).to_have_count(1)
+    assert body.locator('figure img').evaluate('(image) => image.naturalWidth > 0')
+    report.evaluate("frame => frame.contentWindow.dispatchEvent(new Event('afterprint'))")
+    expect(report).to_have_count(0)
+    print('PASS: four workflow panels, retired entry points absent, map controls, timeline records and Print', flush=True)
+    timeline(0, 5)
+
     sector = show('sector-usage')
-    expect(sector).to_contain_text('4 sector IDs on the 2D overlay · 1 counts only')
+    expect(sector).to_contain_text('modeled coverage do not locate handsets or verify assignments')
+    expect(sector).to_contain_text('4 mapped · 1 table only')
     assert overlay()['LAB-A-N'] == [2, 'solid', 'polygon'] and 'LAB-UNKNOWN' not in overlay()
-    sector.get_by_role('button', name='Show mapped sectors in 2D').click()
+    sector.get_by_role('button', name='Zoom to sectors').click()
     page.wait_for_function('!__esriView.updating')
     assert page.evaluate("async()=>{const l=__esriMap.layers.find(l=>l.title==='Sector usage (review overlay)');return !(await __esriView.whenLayerView(l)).suspended;}")
     timeline(0, 1)
-    expect(sector).to_contain_text('2 source events')
+    expect(sector).to_contain_text('2 call starts')
 
-    # Exercise both workflows in the real app shell. A multi-input source
-    # must neither replace the single-source fixture nor follow its timeline.
-    inputs = page.locator('.multi-input-workspace')
-    inputs.locator('summary').first.click()
-    inputs.get_by_label('Add call CSV').set_input_files({
-        'name': 'fictional-multi.csv', 'mimeType': 'text/csv',
-        'buffer': b'SyntheticID,EventTime,Subscriber\nMULTI-ONLY,2025-01-02T12:00:00Z,009\n',
-    })
-    card = inputs.locator('[data-source]').filter(has_text='fictional-multi.csv')
-    card.get_by_role('button', name='Validate source').click()
-    synchronized = page.locator('.synchronized-review')
-    synchronized.locator('summary').first.click()
-    expect(page.locator('.synchronized-review-map-notice')).to_be_visible()
-    expect(synchronized.locator('[data-review-roster]')).to_contain_text('fictional-multi.csv')
-    multi_snapshot = page.evaluate('''() => {
-      const s = window.__app['synchronized-review'].snapshot();
-      return [s.events.length, s.events[0]?.event.time];
-    }''')
-    assert multi_snapshot == [1, 1735819200000], multi_snapshot
     expect(page.locator('.review-analyses')).to_contain_text('Single-source review')
-    expect(sector).to_contain_text('2 source events')
-    expect(sector).not_to_contain_text('MULTI-ONLY')
     timeline(0, 5)
-    expect(sector).to_contain_text('6 source events')
-    assert page.evaluate("window.__app['synchronized-review'].snapshot().events[0]?.event.time") == multi_snapshot[1]
-    synchronized.locator('summary').first.click()
-    expect(page.locator('.synchronized-review-map-notice')).to_be_hidden()
-    inputs.locator('summary').first.click()
+    expect(sector).to_contain_text('6 call starts')
     timeline(0, 1)
 
-    sector.get_by_label('Compare with another period').check()
+    sector.get_by_label('Compare periods').press('Space')
+    expect(sector.get_by_label('Compare periods')).to_be_checked()
     sector.get_by_label('Start (UTC)').fill('2026-01-15T12:05:00')
     sector.get_by_label('End (UTC)').fill('2026-01-15T12:05:00')
     assert overlay()['LAB-B-N'] == [0, 'dash', 'polygon']
+    expect(sector.get_by_text('Dashed gold:', exact=False)).to_be_visible()
     sector.locator('[aria-label="View 1 comparison-period source records for sector LAB-B-N"]').click()
     expect(sector.locator('#sector-source-records')).to_contain_text('Example record 6')
+    expect(sector.locator('#sector-source-records h3')).to_be_focused()
     expect(page.locator('#panel-footer')).to_contain_text('2 records in range')
 
     links = show('links')
     assert not overlay()
-    expect(links).to_contain_text('2 records in range')
-    expect(links.locator('svg')).to_have_attribute('aria-label', 'Undirected recorded association network')
+    expect(links).to_contain_text('2 rows in range')
+    expect(links.locator('svg[role=group]')).to_have_attribute('aria-label', 'Undirected recorded association network')
     assert links.locator('svg g[role=button] path').count() == 4  # two edges, no arrowheads
-    links.get_by_role('button', name='Records for 555-0101 — 555-0111 (1)').click()
-    expect(links).to_contain_text('Records for selected link')
+    links.get_by_role('button', name='555-0101 — 555-0111, 1 record').press('Enter')
+    expect(links.get_by_role('button', name='Records for 555-0101 — 555-0111 (1)')).to_have_attribute('aria-pressed','true')
+    expect(links).to_contain_text('Records: 555-0101 — 555-0111')
     timeline(5, 5)
-    expect(links).to_contain_text('1 records in range')
-    expect(links.get_by_text('Records for selected link')).to_have_count(0)
+    expect(links).to_contain_text('1 row in range')
+    expect(links.get_by_text('Records: 555-0101 — 555-0111')).to_have_count(0)
 
     timeline(0, 5)
     devices = show('device-comparison')
     devices.get_by_label('Subscriber A').fill('555-0101')
     devices.get_by_label('Subscriber B').fill('555-0102')
-    devices.get_by_role('button', name='Compare selected lines').click()
-    expect(devices).to_contain_text('1 candidate record pair(s)')
+    devices.get_by_label('Subscriber B').press('Enter')
+    expect(devices).to_contain_text('1 candidate record pair · Not proof of co-location.')
+    time = devices.locator('.device-comparison-results time').first
+    instant, prior_display = time.get_attribute('datetime'), time.inner_text()
+    page.evaluate("async () => (await import('/modules/display-time.js')).setTimeZonePreference('Pacific/Honolulu')")
+    expect(time).not_to_have_text(prior_display)
+    expect(time).to_have_attribute('datetime', instant)
+    expect(devices).to_contain_text('1 candidate record pair · Not proof of co-location.')
     timeline(0, 1)
-    expect(devices).not_to_contain_text('1 candidate record pair(s)')
+    expect(devices).not_to_contain_text('1 candidate record pair')
     expect(devices.get_by_label('Subscriber A')).to_have_value('555-0101')
-    devices.get_by_role('button', name='Compare selected lines').click()
-    expect(devices).to_contain_text('one or both lines have no usable starts')
+    devices.get_by_role('button', name='Compare').click()
+    expect(devices).to_contain_text('Both lines need starts')
 
     # Replace the example through the regular CSV workflow. Nothing is sent
     # to a service. Leading zeroes and unmapped original fields are preserved.
@@ -175,17 +242,24 @@ def run(page, base):
     expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
     devices.get_by_label('Subscriber A').fill('001')
     devices.get_by_label('Subscriber B').fill('002')
-    devices.get_by_role('button', name='Compare selected lines').click()
-    expect(devices).to_contain_text('no verified sector assignments')
+    devices.get_by_role('button', name='Compare').click()
+    expect(devices).to_contain_text('No verified sector assignments. Timelines only.')
     expect(devices).to_contain_text('reported cell LAB-A-N')
     links = show('links')
     expect(links.locator('table')).to_have_count(0)
-    links.get_by_role('checkbox').check()
-    expect(links).to_contain_text('1 undirected associations')
+    confirmation = links.get_by_role('checkbox', name='I confirm from provider documentation', exact=False)
+    expect(confirmation).not_to_be_checked()
+    expect(links).to_contain_text('Confirm both endpoints to see pairs.')
+    confirmation.press('Space')
+    expect(confirmation).to_be_checked()
+    expect(links).to_contain_text('1 pair · 2 rows in range')
     expect(links.get_by_role('button', name='Records for 001 — 002 (2)')).to_be_visible()
+    confirmation.press('Space')
+    expect(confirmation).not_to_be_checked()
+    expect(links.locator('table')).to_have_count(0)
     sector = show('sector-usage')
-    expect(sector).to_contain_text('0 sector IDs on the 2D overlay · 1 counts only')
-    expect(sector.get_by_label('Compare with another period')).not_to_be_checked()
+    expect(sector).to_contain_text('0 mapped · 1 table only')
+    expect(sector.get_by_label('Compare periods')).not_to_be_checked()
     sector.locator('[aria-label="View 2 selected-window source records for sector LAB-A-N"]').click()
     sector.get_by_text('Source CSV fields').first.click()
     assert sector.locator('#sector-source-records dd').nth(4).text_content() == '  original field  '
@@ -215,30 +289,34 @@ def run(page, base):
       }));
       workspace.applyJobResult('calls',{out_site_feature_class:set([]),out_sector_feature_class:set(matches)});
     }''')
-    expect(sector).to_contain_text('1 sector IDs on the 2D overlay · 0 counts only')
+    expect(sector).to_contain_text('1 mapped')
     assert overlay()['LAB-A-N'] == [2, 'solid', 'polygon']
     page.locator('[data-workflow=sites]').click()
     page.locator('#workflow-sites input[type=file]').set_input_files({
         'name': 'fictional-towers.csv', 'mimeType': 'text/csv',
         'buffer': b'Cell ID,Longitude,Latitude,Azimuth\nLAB-A-N,-118,34,90\n',
     })
-    expect(sector).to_contain_text('0 sector IDs on the 2D overlay · 1 counts only')
+    expect(sector).to_contain_text('0 mapped · 1 table only')
     assert not overlay()
     page.locator('[data-call-columns] input[type=checkbox]').first.evaluate("el=>{el.checked=!el.checked;el.dispatchEvent(new Event('change',{bubbles:true}));}")
     expect(sector).not_to_contain_text('original field')
-    expect(sector).to_contain_text('Load and validate')
+    expect(sector).to_contain_text('Load the example or validate a call CSV.')
     assert not overlay()
     links = show('links')
     expect(links.locator('table')).to_have_count(0)
     page.locator('#load-fictional-example').click()
-    expect(links.locator('svg')).to_be_visible()
+    expect(links.locator('svg[role=group]')).to_be_visible()
     sector = show('sector-usage')
-    expect(sector).to_contain_text('4 sector IDs on the 2D overlay')
+    expect(sector).to_contain_text('4 mapped')
     page.locator('#clear-session').click()
-    expect(sector).to_contain_text('Load and validate')
+    expect(sector).to_contain_text('Load the example or validate a call CSV.')
     assert not overlay()
     devices = show('device-comparison')
     expect(devices.get_by_label('Subscriber A')).to_be_disabled()
+    expect(page.locator('#review-heading')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(page.locator('#panel-right')).to_be_hidden()
+    expect(page.get_by_role('button', name='Compare devices (Device comparison)')).to_be_focused()
     assert not errors, errors
     print('PASS: fictional full-app review workflow, geometry guards, window and source lifecycle', flush=True)
 

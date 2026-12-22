@@ -99,18 +99,6 @@ arcgis-map{width:100%;height:100%;display:block}
 .timeline-settings select{font:inherit;padding:4px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-2)}
 .scene-timeline-help,.timeline-result-status{flex-basis:100%;margin:0;font-size:12px;line-height:1.35;color:var(--calcite-color-text-2)}
 .timeline-legend{flex-basis:100%}
-.synchronized-review fieldset{min-width:0;margin-block:8px;padding:8px;border:1px solid var(--calcite-color-border-2)}
-.synchronized-review label{display:block;margin-block:6px;overflow-wrap:anywhere}
-.synchronized-review input[type=text]{box-sizing:border-box;max-width:100%;padding:5px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1)}
-.synchronized-review-source{padding-block:8px;border-bottom:1px solid var(--calcite-color-border-3);overflow-wrap:anywhere}
-.synchronized-review-source p{margin-block:4px}
-.synchronized-review-table{width:100%;border-collapse:collapse;font-size:12px}
-.synchronized-review-table :is(th,td){padding:4px;border-bottom:1px solid var(--calcite-color-border-3);text-align:left;overflow-wrap:anywhere}
-.synchronized-review section{overflow-x:auto}
-.synchronized-review dd{margin-inline-start:12px;overflow-wrap:anywhere}
-.synchronized-review :is(button,input,summary):focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
-.synchronized-review-map-notice{position:absolute;z-index:2;inset-block-start:4px;inset-inline:50px;max-width:640px;margin:0 auto;padding:6px 10px;background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);border:1px solid var(--calcite-color-border-1);border-radius:var(--app-radius);font-size:12px}
-.synchronized-review-timeline-notice{margin:4px 0;font-size:12px;font-weight:600}
 .inline-scene-canvas .scene-call-label-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .scene-call-label-overlay > div{position:absolute;top:0;left:0;max-width:min(240px,80%);padding:3px 6px;border:1px solid #a78855;border-radius:4px;background:#17191de8;color:#fff2d7;font:600 11px/1.3 system-ui,sans-serif;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:1020px){
@@ -281,28 +269,61 @@ main:has(#portal-layer-widget){container-type:size}
 }
 .tower-step-title{font-size:14px;margin:0}
 .tower-step-help{line-height:1.4;margin:0 0 6px}
-.multi-input-workspace{min-width:0;padding:var(--app-space);border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);overflow-wrap:anywhere}
-.multi-input-workspace summary{cursor:pointer;font-weight:600}
-.multi-input-workspace p{font-size:13px;line-height:1.4}
-.multi-input-sources{display:grid;gap:12px}
-.multi-input-sources section{padding:10px;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius)}
-.multi-input-workspace label{display:block;margin:6px 0;font-size:13px}
-.multi-input-workspace :is(input:not([type=checkbox]),select){box-sizing:border-box;display:block;width:100%;min-width:0;min-height:32px;padding:4px;color:inherit;background:var(--calcite-color-foreground-1);border:1px solid var(--calcite-color-border-1);font:inherit}
-.multi-input-workspace button{margin:4px 4px 4px 0;padding:6px 9px;color:var(--calcite-color-text-1);background:var(--calcite-color-foreground-2);border:1px solid var(--calcite-color-border-1);border-radius:4px;cursor:pointer}
-.multi-input-workspace button:disabled{opacity:.5;cursor:not-allowed}
-.multi-input-workspace :is(button,input,select,summary):focus-visible{outline:2px solid var(--calcite-color-brand);outline-offset:2px}
 
 #analysis-rail{overflow:auto}
 #analysis-rail button{flex-shrink:0;overflow-wrap:anywhere}
-.review-analyses{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
-.review-analyses :is(fieldset,section){min-width:0}
-.review-analyses fieldset{margin:8px 0;border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius)}
-.review-analyses :is(button,input:not([type=checkbox])){max-width:100%;padding:4px 7px;border:1px solid var(--calcite-color-border-1);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);color:var(--calcite-color-text-1);font:inherit}
-.review-analyses button:not(:disabled),.review-analyses summary{cursor:pointer}
-.review-analyses :is(button:disabled,input:disabled){opacity:.55}
-.review-analyses :is(button,input,summary):focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
-.calcite-mode-dark .review-analyses input{color-scheme:dark}
-.review-analyses table :is(th,td){padding:4px;border-bottom:1px solid var(--calcite-color-border-3)}
-.review-analyses [role=status]:empty{display:none}
-#sector-source-records li{margin-block:8px}
+@media(max-width:650px){
+  #analysis-rail{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,77px),1fr));max-height:none}
+}
+#review-heading:focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:-2px}
+.review-analyses{font-size:13px;line-height:1.45;overflow-wrap:anywhere;container-type:inline-size}
+.review-analyses :is(h3,h4,p,ul,ol,dl){margin:0}
+.review-analyses h3{font-size:14px}
+.review-analyses h4{font-size:13px}
+.review-analyses :is(ul,ol){padding-inline-start:1.35rem}
+.review-analyses :is(li+li, li details){margin-block-start:6px}
+.review-analyses :is(fieldset,section,div){min-inline-size:0}
+.review-analyses :is([id^="review-"],.analysis-sector-usage,.communication-links,.device-comparison,.review-card){display:grid;gap:var(--app-space-tight)}
+.review-analyses :is(.review-card,.review-summary,fieldset){padding:var(--app-space-tight);border:1px solid var(--calcite-color-border-2);border-radius:var(--app-radius)}
+.review-analyses .review-card,.review-analyses fieldset{background:var(--calcite-color-foreground-1)}
+.review-analyses .review-summary{background:var(--calcite-color-foreground-2)}
+.review-analyses .review-context{margin-block-end:var(--app-space-tight);color:var(--calcite-color-text-2);font-size:12px}
+.review-analyses .review-summary{font-weight:600}
+.review-analyses .review-periods{display:grid;gap:4px}
+.review-analyses .review-note{color:var(--calcite-color-text-2)}
+.review-analyses fieldset{display:grid;gap:var(--app-space-tight);margin:0}
+.review-analyses legend{font-weight:600}
+.review-analyses :is(.review-field,fieldset label){display:grid;gap:4px}
+.review-analyses .review-check{display:flex;align-items:flex-start;gap:6px;padding-block:4px}
+.review-analyses .review-check + fieldset{margin-block-start:4px}
+.review-analyses calcite-label{--calcite-label-margin-bottom:0}
+.review-analyses :is(input:not([type=checkbox]),button){box-sizing:border-box;min-height:32px;min-width:0;max-width:100%;padding:4px 8px;border:1px solid var(--calcite-color-border-1);border-radius:var(--app-radius);background:var(--calcite-color-foreground-1);color:inherit;font:inherit}
+.review-analyses input:not([type=checkbox]){width:100%}
+.review-analyses input[type=checkbox]{accent-color:var(--calcite-color-brand)}
+.review-analyses button:not(:disabled):hover{border-color:var(--calcite-color-brand);background:var(--calcite-color-foreground-2)}
+.review-analyses button.review-primary{justify-self:start;background:var(--calcite-color-brand);border-color:transparent;color:var(--calcite-color-text-inverse);font-weight:600}
+.review-analyses button.review-primary:hover:not(:disabled){background:var(--calcite-color-brand-hover)}
+.review-analyses :is(button:not(:disabled),summary){cursor:pointer}
+.review-analyses :is(button:disabled,input:disabled){opacity:.6}
+.review-analyses :is(button,input,summary,[tabindex]):focus-visible{outline:2px solid var(--calcite-color-focus,var(--calcite-color-brand));outline-offset:2px}
+.review-analyses summary{font-weight:600}
+.review-analyses details[open] > summary{margin-block-end:6px}
+.review-analyses .review-table-wrap{overflow-x:auto;padding:2px}
+.review-analyses .review-table :is(th,td){text-align:start}
+.review-analyses .review-table{width:100%;border-collapse:collapse;text-align:start;font-size:12px}
+.review-analyses .review-table caption{text-align:start;font-weight:600;font-size:13px;padding-block:4px}
+.review-analyses table :is(th,td){padding:6px 4px;border-bottom:1px solid var(--calcite-color-border-3);vertical-align:top}
+.review-analyses table thead{background:var(--calcite-color-foreground-2)}
+.review-analyses table button[aria-pressed=true]{border-color:var(--calcite-color-brand);background:var(--calcite-color-foreground-2)}
+.review-pager{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block:6px}
+.review-analyses .review-map-key{display:grid;gap:6px;padding:0;list-style:none}
+.review-analyses .review-map-key li{display:flex;align-items:baseline;gap:8px;margin:0}
+.review-map-key [data-symbol]{display:inline-block;flex:0 0 24px;height:10px;border:2px solid var(--sector-outline);border-radius:2px;background:var(--sector-fill,transparent)}
+.review-map-key [data-symbol=comparison]{border-style:dashed}
+.review-analyses .review-network{margin-block:4px}
+.review-analyses .review-network svg{max-width:24rem}
+.review-network svg [aria-pressed=true] .communication-link-line{stroke:var(--calcite-color-brand)}
+.review-timelines{display:grid;gap:var(--app-space-tight);margin-block:var(--app-space-tight)}
+@container (min-width:440px){.review-timelines{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.review-analyses :is([role=status],.review-card,.review-note):empty{display:none}
 #sector-source-records dd{margin-inline-start:12px}

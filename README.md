@@ -58,98 +58,21 @@ Select **Charts** in the right rail. ArcGIS Charts Components render call totals
 
 ## Review sector usage, communication links, and devices
 
-Open **Load fictional example** in the header to try all three views in the right rail. It replaces the active session data and annotations after confirmation. Alternatively, validate a call CSV in **Match calls**. The three views use the active single-source records, not counts of returned map features. They follow the inclusive timeline window for that source. The Multi-input workspace and Synchronized source review use separate inputs and a separate review window. Replacing a source, editing its mappings, or clearing the session invalidates old analysis; validate again after edits. The views do not submit jobs or publish anything.
+Open **Load fictional example** in the header to try all three views in the right rail. It replaces the active session data and annotations after confirmation. Alternatively, validate a call CSV in **Match calls**. The three views use the active single-source records, not counts of returned map features. They follow the inclusive timeline window for that source. Replacing a source, editing its mappings, or clearing the session invalidates old analysis; validate again after edits. The views do not submit jobs or publish anything.
 
-- **Sector usage** counts source call starts by exact reported sector ID, including records without a tower match. Open the 2D overlay with **Show mapped sectors in 2D**. Count shading and the dashed comparison-only style are explained in the panel. The fictional example uses its own illustrative inventory. For an uploaded CSV, only unambiguous IDs with one-to-one corroboration in the current match results and an exact footprint match against the current tower output are painted; other IDs stay in the table. This deliberately skips cases such as duplicate IDs, duplicate timestamp/subscriber/sector tuples, missing geometry, or differences in output encoding. The overlay disappears outside this view. It represents modeled coverage, not device locations or verified assignments.
-- In **Sector usage**, enable **Compare with another period** and enter UTC boundaries, independently of the timeline. Counts and differences are raw starts, not rates; overlapping periods can count the same record twice across periods. Select a nonzero count to inspect its original records (including source CSV fields when uploaded). Comparison records can be outside the timeline without changing the active window. Source references use CSV record numbering, which may differ from physical line numbers when there are blank or multiline rows.
+- **Sector usage** counts source call starts by exact reported sector ID, including records without a tower match. Select **Zoom to sectors** to fit the **2D overlay** on the map. The key explains blue shading for starts in the selected timeline window and a dashed gold outline for sectors with starts only in the comparison period. IDs without mapped geometry remain in the table. The fictional example uses its own illustrative inventory. For an uploaded CSV, only unambiguous IDs with one-to-one corroboration in the current match results and an exact footprint match against the current tower output are painted; other IDs stay in the table. This deliberately skips cases such as duplicate IDs, duplicate timestamp/subscriber/sector tuples, missing geometry, or differences in output encoding. The overlay disappears outside this view. It represents modeled coverage, not device locations or verified assignments.
+- In **Sector usage**, enable **Compare periods** and enter UTC boundaries, independently of the timeline. Counts and differences are raw starts, not rates; overlapping periods can count the same record twice across periods. Select a nonzero count to inspect its original records (including source CSV fields when uploaded). Comparison records can be outside the timeline without changing the active window. Source references use CSV record numbering, which may differ from physical line numbers when there are blank or multiline rows.
 - **Communication links** shows **undirected** recorded identifier pairs, with row counts and a drilldown. For a CSV, confirm against the provider documentation that the mapped subscriber and destination fields actually identify the two endpoints in those rows. If no endpoint is mapped or its meaning is unclear, leave the confirmation off. The graph shows up to 12 pairs and the table includes the rest. No direction, unique call count, personal identity, or relationship is inferred. Missing or placeholder endpoints are omitted.
-- **Device comparison** compares two exact subscriber IDs that you enter from the same session. Select an inclusive timeline window of up to 31 days, then select **Compare selected lines**. After moving the window, run the comparison again. Compare `555-0101` and `555-0102` in the fictional example to see a candidate pair with the default five-minute gap. Two sector assignments are verified only within that constructed fixture. Uploaded records show side-by-side starts and reported IDs, with no same-sector leads computed: neither a raw ID nor a GP match is independent verification. A line is not necessarily a device or person, and a candidate pair does not establish co-location.
+- **Device comparison** compares two exact subscriber IDs that you enter from the same session. Select an inclusive timeline window of up to 31 days, then select **Compare**. The comparison shows times in the display time zone set in **Settings**. After moving the window, run the comparison again. Compare `555-0101` and `555-0102` in the fictional example to see a candidate pair with the default five-minute gap. Two sector assignments are verified only within that constructed fixture. Uploaded records show side-by-side starts and reported IDs, with no same-sector leads computed: neither a raw ID nor a GP match is independent verification. A line is not necessarily a device or person, and a candidate pair does not establish co-location.
 
 ### Test the review workspace locally
 
-From the repo root, install the test-only dependency with `python -m pip install playwright`, then run `python -m playwright install chromium` and `python tests/review-analyses.e2e.py`. To use an installed Chrome instead, set `CHROME_PATH` to its executable. The runner serves the app on a temporary localhost port, runs the three standalone module tests, and exercises the review workspace with fictional CSV rows and inline geometry. It loads the existing SDK, Calcite, and font assets from their CDNs, but substitutes a blank basemap and blocks live portal and geoprocessing requests. It does not validate an Enterprise deployment or the geometry encoding of live job outputs.
+From the repo root, install the test-only dependency with `python -m pip install playwright`, then run `python -m playwright install chromium` and `python tests/review-analyses.e2e.py`. To use an installed Chrome instead, set `CHROME_PATH` to its executable. The runner serves the app on a temporary localhost port, runs the three standalone analysis tests, and exercises the four workflow panels, timeline filtering, records, and 2D report generation with fictional data. It checks that the 3D control invokes the scene workflow, not that the scene renders. It loads SDK, Calcite, and font assets from their CDNs, substitutes a blank basemap, and blocks live portal and geoprocessing requests. It does not open the system print dialog or validate an Enterprise deployment or live job outputs.
+
+Run `node --test tests/single-source-inputs.test.mjs` to check sector identifiers, timestamp parsing, and the call-job payload without a browser or service connection.
 
 ## Troubleshoot a job
 
 Expand **ArcGIS error details** below the Run button to see the failure stage, the job ID when available, and the messages ArcGIS exposed to the browser. Use **Copy error details** and review the text before sharing it through an approved support channel. Browser blocks or server logging settings may limit what is shown.
 
 If the job succeeded but an output could not be retrieved or validated, the app names the failed output(s). When at least one timing advance distance column is mapped, the app requests **Timing advance bands** and automatically adds them to the map when ArcGIS returns mappable polygons. If only an optional call output is unavailable (timing advance bands or provider-estimated call locations), the app still displays the matched calls and sectors and flags the missing layer. **Retry result retrieval** only fetches the failed outputs from the existing job; it does not submit a new job. Keep the same inputs and tab open. If ArcGIS has already removed the job outputs, they can no longer be retrieved by retrying.
-
-## Multi-input workspace
-
-The **Multi-input workspace** is a separate, in-memory workflow alongside the
-existing single-source workflow. Add labeled call and inventory CSVs, review
-each source's mappings and settings, validate, and explicitly associate each
-call source with an inventory. Run the inventory job before call matching.
-Changing or removing an input clears its dependent results; other inputs remain.
-Clear session removes multi-input sources and their map layers as well.
-
-The multi-input workflow currently submits only sector ID, subscriber,
-timestamp and optional destination from calls. Other call fields remain local.
-Use explicit time zones and offsets; ambiguous or nonexistent local times are
-rejected for correction. Inventory dates and modeling assumptions require
-review. Invalid rows are shown locally; duplicate inventory IDs block the tower
-job. The existing 8 MB input limit applies.
-When using separate site, sector and network columns, component values cannot
-contain `|`; combined ID columns are used as supplied.
-
-GP results are attributed to the source job, but the service's output-to-row
-identity has not been verified. Therefore valid call rows remain **unresolved**,
-not inferred matched or unmatched; rejected rows retain their reasons.
-Subscribers are not verified people or devices. Tower/sector geometry is not a
-device location and a sequence is not a route. Existing single-source records,
-reports and Portal publication do not include multi-input sources or their
-outputs. Hide multi-input map layers before printing a single-source report.
-Source cards flag missing or unrenderable geometries by output kind; returned
-source results are retained even when some geometries cannot be drawn.
-GP submission requires confirmation and sends selected data to the configured
-Enterprise services; retention and permissions are deployment-dependent and
-not verified by the workspace. Do not
-use real records in a public demo.
-
-### Synchronized source-row review
-
-Open **Synchronized source review (records)** alongside the multi-input
-workspace. Validated call sources are included independently; select or exclude
-each source without changing another. The source roster shows full-input status
-counts, while the review table counts only included sources within its shared
-inclusive window. Rejected rows with independently valid times remain in the
-window; unavailable, invalid or DST-ambiguous times are listed separately,
-outside the window count. Validate a source before its rows are available for
-review. Record buttons show the source, original row values, validation status,
-input time zone and known reasons. A subscriber value is not a verified device
-or person; an unresolved row is not a confirmed match or non-match.
-
-Enter window bounds with explicit UTC offsets, or use **Full range** and the
-previous/next event-time buttons. Equal instants are grouped and empty intervals
-are skipped when stepping. The display time-zone setting changes formatting,
-not the source's previously normalized instants. An empty interval does not
-establish that no activity occurred.
-
-**Partial implementation:** the current service does not provide verified
-feature-to-row lineage or a verified common 3D time basis. This review therefore
-does not synchronize its records with the 2D map, 3D scene, legacy timeline,
-legacy charts or legacy records, and cannot select a map feature from a row.
-While the review is open, multi-input layers are removed from the map to avoid
-presenting unfiltered results as synchronized; the visible map/scene may still
-contain legacy or reference data. A persistent notice identifies that
-distinction. Close review to restore the multi-input layers. The roster's
-separate **Show source results outside review** control shares the source-level
-visibility preference with the multi-input card; individual layer-list
-visibility can also affect what is shown after review closes. Source inclusion
-does not change that map preference. Close review before printing: the existing
-report is single-source only and never includes multi-input review records.
-
-The shared window and source selections are in-memory only; clear session
-removes them. No source data is uploaded or persisted by opening review.
-Unmatched or unresolved rows remain accessible when supplied, without a
-fabricated reason or map association. A sector is not a measured location;
-shared sectors do not establish co-location, identity, communication or a
-route.
-
-For review integration, `window.__app['multi-input-workspace'].snapshot()`
-returns source IDs, versions, associations, counts, visibility and unverified lineage.
-`describe(id, version)` and `readRows(id, version)` return copies only for the
-current validated version, otherwise `null`. Rows and source descriptions can
-contain sensitive data; this in-page API is not an authorization boundary and
-does not establish output-to-row lineage.
