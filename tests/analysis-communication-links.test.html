@@ -18,34 +18,37 @@ const rows = Object.freeze([
   row(15, 'incoming', { dest: '' }), row(15), row(15, 'MO'),
   row(0, 'outgoing'), row(21, 'outgoing'), row(11, 'outgoing', { dest: 'Unknown' }),
   row(NaN, 'incoming'), row(15, 'outgoing', { sub: 'LAB-A', dest: 'LAB-A' }),
-  row(18, 'incoming', { sub: 'LAB-B', dest: 'LAB-A', row: 7 })
+  row(18, 'incoming', { sub: 'LAB-B', dest: 'LAB-A', row: 7 }),
+  row(16, 'INCOMING', { sub: '+1 (202) 555-0101', dest: '+12025550101' })
 ]);
 const range = [10, 20];
 try {
-  const options = { destinationIsOtherEndpoint: true };
-  const { counts, links } = analyzeCommunicationLinks(rows, range, options);
-  const calledNumber = analyzeCommunicationLinks([rows[0]], range);
-  eq(calledNumber.links.length, 0, 'A mapped called number does not identify an inbound caller');
-  eq(calledNumber.unresolved[0].reason, 'Caller not established', 'Explain unresolved inbound endpoint');
-  eq(counts, { inRange: 9, linked: 5, unknownDirection: 2, missingEndpoint: 2, invalidTimestamp: 1 }, 'Range, omission and invalid timestamp counts');
+  const { counts, links, unresolved } = analyzeCommunicationLinks(rows, range);
+  eq(counts, { inRange: 10, linked: 4, unknownDirection: 2, missingEndpoint: 2, sameEndpoint: 2, invalidTimestamp: 1 }, 'Range, omission and invalid timestamp counts');
+  eq(unresolved.map(({ reason }) => reason), [
+    'Endpoint unavailable', 'Endpoint unavailable', 'Direction unavailable', 'Direction unavailable',
+    'Subscriber and destination are the same', 'Subscriber and destination are the same'
+  ], 'Missing endpoints and self-links are distinct unresolved cases');
   eq(links.map(({ from, to, count }) => [from, to, count]), [
-    ['LAB-A', 'LAB-B', 3], ['LAB-A', 'LAB-A', 1], ['LAB-B', 'LAB-A', 1]
-  ], 'Directed counts, explicit inbound caller, reciprocal separation, and self-link');
+    ['LAB-A', 'LAB-B', 3], ['LAB-B', 'LAB-A', 1]
+  ], 'Incoming reverses the endpoints, Outgoing does not, and reciprocal links stay distinct');
   eq(links[0].records.map(r => r.ts), [10, 18, 20], 'Drilldown sorts chronologically');
   assert(links[0].records[2] === rows[1], 'Drilldown retains normalized source record');
   eq(analyzeCommunicationLinks([rows[1], rows[1]], [20, 20]).links[0].count, 2, 'Repeated inputs count individually at same timestamp');
   eq(analyzeCommunicationLinks([row(10, 'outgoing', { sub: '001', dest: '1' })]).links[0].from, '001', 'Identifiers are not coerced');
   eq(analyzeCommunicationLinks([row(10, 'outgoing', { sub: 1 })]).counts.missingEndpoint, 1, 'Reject numeric identifiers');
+  eq(analyzeCommunicationLinks([row(10, 'incoming', { sub: '+1 (202) 555-0101', dest: '12025550101' })]).links[0].to, '+1 (202) 555-0101', 'Preserve displayed formatting and do not infer dialing-plan equivalence');
   try { analyzeCommunicationLinks(rows, [20, 10]); throw Error('Range validation did not throw'); }
   catch (error) { assert(error instanceof TypeError, 'Reject reversed range'); }
 
   const ui = createCommunicationLinksUI(container, { formatTime: ts => `T${ts}` });
-  const context = { rows, range, ...options };
+  const context = { rows, range };
   ui.update(context);
   assert(container.textContent.includes('2 with direction unavailable'), 'Visible status includes omissions');
   assert(container.textContent.includes('MO') && container.textContent.includes('OUTGOING'), 'Raw labels retain case and codes');
   assert(!/ID\s*[12]/.test(container.textContent), 'Descriptive From and To headings');
-  eq(container.querySelectorAll('svg [role="button"]').length, 3, 'Network controls exposed');
+  assert(container.textContent.includes('2 with the same subscriber and destination'), 'Visible status explains self-link omissions');
+  eq(container.querySelectorAll('svg [role="button"]').length, 2, 'Only reciprocal directed links draw arrows');
   const arrow = container.querySelector('svg [role="button"]');
   arrow.focus();
   assert(document.activeElement === arrow, 'SVG control is keyboard-focusable');

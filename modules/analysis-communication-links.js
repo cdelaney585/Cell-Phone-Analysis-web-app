@@ -1,22 +1,21 @@
+import { destinationKey } from './call-destination-style.js';
+
 // Only these explicit source values establish flow relative to the subscriber.
 const sourceDirection = row => typeof row.directionRaw === 'string' ? row.directionRaw.trim() : '';
 const isRange = range => Array.isArray(range) && range.length === 2 &&
   [range[0], range[1]].every(bound => typeof bound === 'number' && !Number.isNaN(bound)) && range[0] <= range[1];
 const isTime = ts => Number.isFinite(ts) && Math.abs(ts) <= 8.64e15;
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-const identifier = value => {
-  const id = typeof value === 'string' ? value.trim() : '';
-  return /^(?:n\/?a|none|null|unknown|not available|[-—]+)$/i.test(id) ? '' : id;
-};
+const identifier = value => typeof value === 'string' ? value.trim() : '';
 
-/** Aggregate source rows in the inclusive epoch-ms range. Incoming flow needs
- * an explicit other endpoint; a called number alone does not identify a caller.
- * Keep unresolved rows separate, without arrows. Counts are rows, not calls.
+/** Aggregate source rows in the inclusive epoch-ms range. The mapped
+ * Destination is the other party in both directions. Keep unresolved rows
+ * separate, without arrows. Counts are rows, not calls.
  */
-export function analyzeCommunicationLinks(rows, range = [-Infinity, Infinity], { destinationIsOtherEndpoint = false } = {}) {
+export function analyzeCommunicationLinks(rows, range = [-Infinity, Infinity]) {
   if (!Array.isArray(rows) || !isRange(range)) throw new TypeError('Expected normalized rows and an ordered epoch-ms range.');
   const [start, end] = range;
-  const counts = { inRange: 0, linked: 0, unknownDirection: 0, missingEndpoint: 0, invalidTimestamp: 0 };
+  const counts = { inRange: 0, linked: 0, unknownDirection: 0, missingEndpoint: 0, sameEndpoint: 0, invalidTimestamp: 0 };
   const byLink = new Map();
   const unresolved = [];
   for (const row of rows) {
@@ -31,10 +30,17 @@ export function analyzeCommunicationLinks(rows, range = [-Infinity, Infinity], {
       continue;
     }
     const subscriber = identifier(row.sub);
-    const other = identifier(direction === 'outgoing' || destinationIsOtherEndpoint ? row.dest : '');
-    if (!subscriber || !other) {
+    const other = identifier(row.dest);
+    // Compare phone keys without changing the displayed values or link grouping.
+    const subscriberKey = destinationKey(subscriber), otherKey = destinationKey(other);
+    if (!subscriberKey || !otherKey) {
       counts.missingEndpoint++;
-      unresolved.push({ row, reason: direction === 'incoming' && !destinationIsOtherEndpoint ? 'Caller not established' : 'Endpoint unavailable' });
+      unresolved.push({ row, reason: 'Endpoint unavailable' });
+      continue;
+    }
+    if (subscriberKey === otherKey) {
+      counts.sameEndpoint++;
+      unresolved.push({ row, reason: 'Subscriber and destination are the same' });
       continue;
     }
     const [from, to] = direction === 'outgoing' ? [subscriber, other] : [other, subscriber];
@@ -188,8 +194,8 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
   }
 
   // A role-separated layout keeps arrow direction visible even for reciprocal
-  // links and for the same identifier on both ends. Limit visual clutter, not
-  // analysis or access to records: the table always contains every link.
+  // links. Limit visual clutter, not analysis or access to records: the table
+  // always contains every link.
   function renderGraph() {
     const shown = links.slice(0, graphLimit);
     overview.className = 'review-card review-network';
@@ -237,7 +243,7 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
     }
   }
 
-  function update({ rows, range, destinationIsOtherEndpoint, unavailable } = {}) {
+  function update({ rows, range, unavailable } = {}) {
     if (destroyed) return;
     const focused = doc.activeElement;
     const hadFocus = root.contains(focused) && focused !== focusTarget;
@@ -253,13 +259,14 @@ export function createCommunicationLinksUI(container, { formatTime = defaultForm
     note.hidden = !ready;
     if (!ready) status.textContent = unavailable || 'Call records or timeline unavailable.';
     else {
-      const { counts: c, links: directed, unresolved } = analyzeCommunicationLinks(rows, range, { destinationIsOtherEndpoint });
+      const { counts: c, links: directed, unresolved } = analyzeCommunicationLinks(rows, range);
       links = directed;
       status.textContent = [
         links.length ? `${links.length} directed ${links.length === 1 ? 'link' : 'links'}` : 'No directed links',
         `${c.inRange} ${c.inRange === 1 ? 'row' : 'rows'} in range`,
         c.unknownDirection && `${c.unknownDirection} with direction unavailable`,
-        c.missingEndpoint && `${c.missingEndpoint} with an unverified or missing endpoint`,
+        c.missingEndpoint && `${c.missingEndpoint} with an unavailable endpoint`,
+        c.sameEndpoint && `${c.sameEndpoint} with the same subscriber and destination`,
         c.invalidTimestamp && `${c.invalidTimestamp} invalid times (all rows)`
       ].filter(Boolean).join(' · ');
       if (links.length) {

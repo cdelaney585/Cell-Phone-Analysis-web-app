@@ -59,7 +59,7 @@ export const fieldMeaning = {
   rad:'The modeled distance from the tower to the outer edge of the sector, in the selected radius unit.',
   time:'The timestamp when the call or event started. Timestamps without an offset use the selected time zone.',
   sub:'The phone number or other identifier of the subscriber associated with the record.',
-  dest:'The destination number or identifier recorded for the call. For inbound Links, select a documented other-party column named Other Endpoint. A called number cannot identify the inbound caller.',
+  dest:'Map the other party’s number or identifier: the caller for Incoming and the recipient for Outgoing. The column can have any name.',
   direction:'Incoming or outgoing relative to the mapped subscriber phone, as documented by the provider. Optional: leave unmapped if unknown. Values are displayed as recorded and are not sent to the matching service. Links draws arrows only for explicit Incoming and Outgoing values (any letter case).',
   duration_field:'The elapsed length of the call in seconds.',
   end_time_field:'The timestamp when the call ended. Timestamps without an offset use the selected time zone.',

@@ -215,7 +215,7 @@ export async function install(id) {
   });
 
   function updateLinks() {
-    const { selectedWindow:w, linkRows:rows, fictional, linkColumns, destinationIsOtherEndpoint } = state;
+    const { selectedWindow:w, linkRows:rows, fictional, linkColumns } = state;
     const missing = ['Subscriber', 'Destination', 'Direction'].filter((_,i)=>!linkColumns[i]);
     const unavailable = missing.length ? `In Match calls, map ${missing.join(', ')}.` :
       new Set(linkColumns).size !== 3 ? 'In Match calls, map Subscriber, Destination, and Direction to separate columns.' :
@@ -223,7 +223,7 @@ export async function install(id) {
     linkScope.hidden = !!unavailable;
     linkScope.textContent = unavailable ? '' :
       `${fictional ? 'Fictional example · ' : ''}${formatDisplayTime(w.startMs)} – ${formatDisplayTime(w.endMs)} (inclusive)`;
-    links.update({rows, range:w && [w.startMs,w.endMs], destinationIsOtherEndpoint, unavailable});
+    links.update({rows, range:w && [w.startMs,w.endMs], unavailable});
   }
   function sync(force=false) {
     const next = workspace.analysisSnapshot();

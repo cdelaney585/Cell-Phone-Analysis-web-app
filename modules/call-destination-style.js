@@ -1,6 +1,6 @@
 // Keep phone numbers as strings. Ignore common formatting, but preserve + and
 // leading zeros: no country code or dialing plan is assumed.
-function destinationKey(value){
+export function destinationKey(value){
   const text=String(value??'').trim();
   if(!text||/^(?:n\/?a|none|null|unknown|not available|[-—]+)$/i.test(text))return '';
   return /^\+?[\d().\s-]+$/.test(text)?text.replace(/[().\s-]/g,''):text;

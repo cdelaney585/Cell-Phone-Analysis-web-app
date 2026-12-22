@@ -23,13 +23,12 @@ let validateCalls;
 let sourceRevision=0, originalCalls, fixtureAssignments, currentInventory, matchedInventory;
 const notifyAnalysis=()=>analysisListeners.forEach(listener=>listener());
 const invalidateInventory=()=>{currentInventory=matchedInventory=undefined;caseRevision++;notifyAnalysis();};
-// The named staging column is an explicit contract, unlike a generic Destination
-// or Called Number mapping. It must contain the other party in both directions.
+// Only review rows validated with the current link mappings.
 const linkColumns=()=>['sub','dest','direction'].map(key=>maps.calls?.[key]?.value || '');
 function analysisSnapshot(){
   const rows=state.demo?state.dataRows:callInput;
   const [startMs,endMs]=windowInfo();
-  const columns=state.demo?['Subscriber','Other Endpoint','Direction']:linkColumns();
+  const columns=state.demo?['Subscriber','Destination','Direction']:linkColumns();
   const currentLinkRows=(state.demo || columns.every((column,i)=>column===callOptions?.linkColumns?.[i])) ? rows : undefined;
   return {rows,caseKey:sourceRevision,fictional:!!state.demo,
     selectedWindow:Number.isSafeInteger(startMs)&&Number.isSafeInteger(endMs)&&startMs<=endMs?{startMs,endMs}:null,
@@ -37,7 +36,6 @@ function analysisSnapshot(){
     callSectors:matchedInventory&&matchedInventory===currentInventory?state.sets.callSectors:undefined,
     originals:originalCalls,headers:originalCalls?state.files.calls.table.h:undefined,
     worksheet:originalCalls?state.files.calls.table.worksheet:undefined,linkColumns:columns,linkRows:currentLinkRows,
-    destinationIsOtherEndpoint:columns[1].toLowerCase()==='other endpoint',
     directionColumn:callOptions?.directionColumn,verifiedSectors:state.demo?fixtureAssignments:undefined};
 }
 const make=(tag,text,parent)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e};const text=(p,t)=>{const e=make('div',t,p);e.style.cssText='font-size:13px;line-height:1.48;overflow-wrap:anywhere';return e};const grid=(p)=>{const e=make('div',null,p);e.style.cssText='display:grid;gap:var(--app-space-tight,8px)';return e};const wrap=(region,label)=>grid(window.__prowork.showRegion(region,label));const left=wrap('left','Case workflow'),right=wrap('right','Review & patterns'),foot=wrap('footer','Timeline');

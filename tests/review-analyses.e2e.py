@@ -343,9 +343,13 @@ def test_direction(page, show, workflow):
     dialog.get_by_role('button', name='Close', exact=True).click()
 
     calls = workflow('calls')
-    csv = ('Cell ID,StartTime,Subscriber,Destination,Provider status,Alternate flag,Other Endpoint\n'
-           'LAB-D,2026-01-18T12:00:00Z,001,001,  00mT  ,Incoming,003\n'
-           'LAB-D,2026-01-18T12:01:00Z,002,001,,007,004\n')
+    csv = ('Cell ID,StartTime,Subscriber,DestinationPhone,Provider status,Direction,Peer Number\n'
+           'LAB-D,2026-01-18T12:00:00Z,001,002,  00mT  ,Incoming,003\n'
+           'LAB-D,2026-01-18T12:01:00Z,001,002,,Outgoing,004\n'
+           'LAB-D,2026-01-18T12:02:00Z,001,002,,007,004\n'
+           'LAB-D,2026-01-18T12:03:00Z,001,002,,,004\n'
+           'LAB-D,2026-01-18T12:04:00Z,001,,,Incoming,005\n'
+           'LAB-D,2026-01-18T12:05:00Z,555-0101,(555) 0101,,Outgoing,006\n')
     calls.locator('input[type=file]').set_input_files({
         'name': 'fictional-direction.csv', 'mimeType': 'text/csv', 'buffer': csv.encode(),
     })
@@ -358,7 +362,7 @@ def test_direction(page, show, workflow):
     expect(calls.get_by_text('Validate parameters', exact=True)).to_have_count(0)
     expect(calls.get_by_text('Run call matching', exact=True)).to_have_count(0)
     validate.click()
-    expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
+    expect(page.locator('#session-status')).to_contain_text('6 call rows validated')
     assert page.evaluate("""() => {
       const app=__app['cdr-workspace'], a=app.analysisSnapshot(), j=app.jobSnapshot();
       window.testDirectionRevision = [a.caseKey,j.revision];
@@ -370,7 +374,7 @@ def test_direction(page, show, workflow):
     expect(page.get_by_role('columnheader', name='Direction (source)')).to_be_visible()
     expect(page.get_by_role('cell', name='00mT', exact=True)).to_be_visible()
     sector = show('sector-usage')
-    sector.locator('[aria-label="View 2 selected-window source records for sector LAB-D"]').click()
+    sector.locator('[aria-label="View 6 selected-window source records for sector LAB-D"]').click()
     expect(sector.locator('#sector-source-records')).to_contain_text('Direction (source): 00mT')
     links = show('links')
     expect(links.locator('svg[role=group]')).to_have_count(0)
@@ -399,7 +403,7 @@ def test_direction(page, show, workflow):
           el.dispatchEvent(new CustomEvent('calciteSelectChange',{bubbles:true}));
         }""", column)
 
-    remap('Alternate flag')
+    remap('Direction')
     expect(page.locator('#session-status')).to_contain_text('Use the action in step 2')
     assert page.evaluate("""() => {
       const app=__app['cdr-workspace'], a=app.analysisSnapshot(), j=app.jobSnapshot();
@@ -409,23 +413,28 @@ def test_direction(page, show, workflow):
     expect(links.get_by_text('00mT', exact=True)).to_have_count(0)
     expect(links).to_contain_text('Check the current call inputs in Match calls step 2.')
     validate.click()
-    expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
+    expect(page.locator('#session-status')).to_contain_text('6 call rows validated')
     assert page.evaluate("""() => {
       const a=__app['cdr-workspace'].analysisSnapshot();
-      return a.directionColumn==='Alternate flag' && JSON.stringify(a.rows.map(r=>r.directionRaw))==='["Incoming","007"]';
+      return a.linkColumns.join('|')==='Subscriber|DestinationPhone|Direction' &&
+        a.rows.map(r=>r.directionRaw).join('|')==='Incoming|Outgoing|007||Incoming|Outgoing';
     }""")
-    expect(links.locator('svg')).to_have_count(0)
-    expect(links.get_by_role('cell', name='Caller not established')).to_be_visible()
-    expect(links.get_by_role('cell', name='Incoming', exact=True)).to_be_visible()
+    expect(links.get_by_role('button', name='Records for 002 → 001 (1)')).to_be_visible()
+    expect(links.get_by_role('button', name='Records for 001 → 002 (1)')).to_be_visible()
+    expect(links.locator('svg g[role=button]')).to_have_count(2)
     expect(links.get_by_role('cell', name='007', exact=True)).to_be_visible()
+    expect(links.get_by_role('cell', name='Direction unavailable', exact=True)).to_have_count(2)
+    expect(links.get_by_role('cell', name='Endpoint unavailable', exact=True)).to_be_visible()
+    expect(links.get_by_role('cell', name='Subscriber and destination are the same', exact=True)).to_be_visible()
 
     destination = calls.locator('calcite-label').filter(has_text=re.compile('^Destination')).locator('calcite-select')
     subscriber = calls.locator('calcite-label').filter(has_text=re.compile('^Subscriber')).locator('calcite-select')
-    remap('Other Endpoint', destination)
+    remap('Peer Number', destination)
     expect(links.locator('table')).to_have_count(0)
     validate.click()
     expect(links.get_by_role('button', name='Records for 003 → 001 (1)')).to_be_visible()
-    expect(links.locator('svg g[role=button]')).to_have_count(1)
+    expect(links.get_by_role('button', name='Records for 001 → 004 (1)')).to_be_visible()
+    expect(links.locator('svg g[role=button]')).to_have_count(4)
     expect(links.get_by_role('cell', name='007', exact=True)).to_be_visible()
     links.get_by_role('button', name='Records for 003 → 001 (1)').click()
     expect(links.locator('#recorded-link-rows')).to_contain_text('Incoming')
@@ -437,11 +446,11 @@ def test_direction(page, show, workflow):
     expect(links).to_contain_text('In Match calls, map Destination.')
     validate.click()
     expect(links.locator('table')).to_have_count(0)
-    remap('Destination', destination)
+    remap('DestinationPhone', destination)
     remap('')
     expect(links).to_contain_text('In Match calls, map Direction.')
     validate.click()
-    expect(page.locator('#session-status')).to_contain_text('2 call rows validated')
+    expect(page.locator('#session-status')).to_contain_text('6 call rows validated')
     show('records')
     expect(page.get_by_role('columnheader', name='Direction (source)')).to_have_count(0)
     assert page.evaluate("__app['cdr-workspace'].analysisSnapshot().rows.every(row=>!Object.hasOwn(row,'directionRaw'))")
